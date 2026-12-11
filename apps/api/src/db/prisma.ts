@@ -1,11 +1,15 @@
 import { PrismaClient } from '@prisma/client';
 import type { DatabaseHealth } from '@ois/contracts';
 
-const DATABASE_PROBE_TIMEOUT_MS = 2500;
+const DATABASE_PROBE_TIMEOUT_MS = 5000;
 
 let prismaInstance: PrismaClient<{ log: [{ emit: 'event'; level: 'error' }] }> | null = null;
 let configuredDatabaseUrl: string | undefined;
 let activeReadinessProbes = 0;
+
+function isIdlePoolCloseEvent(target: string, message: string): boolean {
+  return target === 'quaint::connector::postgres::native' && /kind:\s*Closed\b/i.test(message);
+}
 
 function sanitizeDatabaseErrorMessage(raw: string): string {
   return raw.replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, 'postgresql://[REDACTED]');
@@ -54,7 +58,7 @@ export function getPrismaClient(databaseUrl?: string): PrismaClient | null {
     });
 
     client.$on('error', (event) => {
-      if (activeReadinessProbes > 0) {
+      if (activeReadinessProbes > 0 || isIdlePoolCloseEvent(event.target, event.message)) {
         return;
       }
 
@@ -135,7 +139,16 @@ export async function checkDatabaseHealth(databaseUrl?: string): Promise<Databas
     await Promise.race([
       (async () => {
         await client.$connect();
-        await client.$queryRaw`SELECT 1`;
+        try {
+          await client.$queryRaw`SELECT 1`;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : '';
+          if (/closed/i.test(msg)) {
+            await client.$queryRaw`SELECT 1`;
+          } else {
+            throw err;
+          }
+        }
       })(),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
