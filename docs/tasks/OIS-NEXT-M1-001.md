@@ -4,7 +4,7 @@
 |---|---|
 | Milestone | M1 — Web Desktop Environment |
 | Task | M1-001 |
-| Status | Ready for Implementation |
+| Status | Completed — Reviewed and Accepted (2026-12-11) |
 | Repository | `sma12125-it/OIS-Next` |
 | Baseline | Approved OIS Next Architecture |
 
@@ -89,3 +89,26 @@ Return:
 - Any deviations, blockers, or known limitations.
 - Build/typecheck/lint outcomes from the available project environment (report actual outcomes only; do not claim checks that were not run).
 - Confirmation that no backend, database, or out-of-scope Window Manager behavior was changed.
+
+
+## 7. Completion Review
+
+**Review status:** Accepted  
+**Review date:** 2026-12-11  
+**Reviewed commit:** `a22a6d68f5efd69c463642668680bf8e74072463`
+
+### Review findings resolved
+
+- Theme reset removes the explicit local preference and applies the resolved system preference without persisting it again.
+- Desktop theme synchronization is non-persisting; explicit Light/Dark selection remains persistent.
+- The persistent top bar exposes the compact shared ThemeSwitch, using the same centralized Zustand theme state as Settings.
+- Theme controls provide accessible labels and responsive hit targets.
+
+### Verified implementation boundaries
+
+- No backend, database, Prisma, or API contract changes.
+- No application registry or application lifecycle changes.
+- No M1-002 Window Manager behavior introduced.
+- The implementation report records successful build, typecheck, theme persistence verification, and live health checks.
+
+**Decision:** M1-001 is complete and accepted. Proceed to M1-002.
