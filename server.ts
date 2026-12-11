@@ -13,6 +13,7 @@ const __dirname = path.dirname(__filename);
 
 async function startServer(): Promise<void> {
   const env = parseApiEnv();
+
   const app = createApiApp(env, false);
   const httpServer = http.createServer(app);
   let closeVite: (() => Promise<void>) | null = null;
