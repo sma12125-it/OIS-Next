@@ -5,7 +5,7 @@
 | Product | Organization Intelligence System — OIS Next |
 | Document | System Architecture |
 | Version | 1.0 |
-| Status | Proposed Architecture Baseline — Pending Human Approval |
+| Status | Approved Architecture Baseline |
 | Language | English |
 | Architecture Style | Modular Monolith |
 | Deployment Model | Cloud / On-Premises / Hybrid |
@@ -865,10 +865,14 @@ Architectural changes must be recorded in an ADR and reflected in the relevant t
 
 ---
 
+## 23. Architecture Approval Record
+
+The project owner approved this architecture baseline on 2026-12-11. This approval authorizes implementation within the documented scope and constraints. It does not authorize unreviewed architectural changes; material deviations still require an ADR and explicit approval.
+
 **End of Document**
 
 OIS Next — System Architecture
 
 Architecture Baseline: 1.0
 
-Status: Proposed — Pending Human Approval
+Status: Approved — Human Approval Received (2026-12-11)
