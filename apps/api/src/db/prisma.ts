@@ -3,21 +3,74 @@ import type { DatabaseHealth } from '@ois/contracts';
 
 const DATABASE_PROBE_TIMEOUT_MS = 2500;
 
-let prismaInstance: PrismaClient | null = null;
+let prismaInstance: PrismaClient<{ log: [{ emit: 'event'; level: 'error' }] }> | null = null;
 let configuredDatabaseUrl: string | undefined;
+let activeReadinessProbes = 0;
+
+function sanitizeDatabaseErrorMessage(raw: string): string {
+  return raw.replace(/postgres(?:ql)?:\/\/[^\s'"]+/gi, 'postgresql://[REDACTED]');
+}
+
+function normalizeDatabaseUrl(rawUrl?: string): string | undefined {
+  if (!rawUrl) {
+    return undefined;
+  }
+
+  let normalized = rawUrl.trim();
+  if (
+    (normalized.startsWith('"') && normalized.endsWith('"')) ||
+    (normalized.startsWith("'") && normalized.endsWith("'"))
+  ) {
+    normalized = normalized.slice(1, -1).trim();
+  }
+
+  return normalized.length > 0 ? normalized : undefined;
+}
+
+function isValidPostgresUrl(url: string): boolean {
+  if (!/^postgres(ql)?:\/\//i.test(url)) {
+    return false;
+  }
+
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'postgresql:' || parsed.protocol === 'postgres:';
+  } catch {
+    return false;
+  }
+}
 
 export function getPrismaClient(databaseUrl?: string): PrismaClient | null {
-  const effectiveUrl = databaseUrl?.trim();
-  if (!effectiveUrl) {
+  const effectiveUrl = normalizeDatabaseUrl(databaseUrl);
+  if (!effectiveUrl || !isValidPostgresUrl(effectiveUrl)) {
     return null;
   }
 
   if (!prismaInstance || configuredDatabaseUrl !== effectiveUrl) {
     configuredDatabaseUrl = effectiveUrl;
-    prismaInstance = new PrismaClient({
+    const client = new PrismaClient({
       datasourceUrl: effectiveUrl,
-      log: ['error'],
+      log: [{ emit: 'event', level: 'error' }],
     });
+
+    client.$on('error', (event) => {
+      if (activeReadinessProbes > 0) {
+        return;
+      }
+
+      console.error(
+        JSON.stringify({
+          level: 'error',
+          component: 'ois-api',
+          source: 'prisma',
+          timestamp: new Date().toISOString(),
+          target: event.target,
+          message: sanitizeDatabaseErrorMessage(event.message),
+        }),
+      );
+    });
+
+    prismaInstance = client;
   }
 
   return prismaInstance;
@@ -33,8 +86,34 @@ export async function disconnectPrisma(): Promise<void> {
 
 export async function checkDatabaseHealth(databaseUrl?: string): Promise<DatabaseHealth> {
   const checkedAt = new Date().toISOString();
-  const client = getPrismaClient(databaseUrl);
+  const effectiveUrl = normalizeDatabaseUrl(databaseUrl);
 
+  if (!effectiveUrl) {
+    return {
+      status: 'unconfigured',
+      provider: 'postgresql',
+      orm: 'prisma',
+      configured: false,
+      latencyMs: null,
+      message:
+        'DATABASE_URL is not configured. Start local PostgreSQL or supply DATABASE_URL to enable database readiness.',
+      checkedAt,
+    };
+  }
+
+  if (!isValidPostgresUrl(effectiveUrl)) {
+    return {
+      status: 'unavailable',
+      provider: 'postgresql',
+      orm: 'prisma',
+      configured: true,
+      latencyMs: null,
+      message: 'DATABASE_URL must be a valid postgresql:// or postgres:// connection string.',
+      checkedAt,
+    };
+  }
+
+  const client = getPrismaClient(effectiveUrl);
   if (!client) {
     return {
       status: 'unconfigured',
@@ -50,10 +129,14 @@ export async function checkDatabaseHealth(databaseUrl?: string): Promise<Databas
 
   const startedAt = Date.now();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  activeReadinessProbes += 1;
 
   try {
     await Promise.race([
-      client.$queryRaw`SELECT 1`,
+      (async () => {
+        await client.$connect();
+        await client.$queryRaw`SELECT 1`;
+      })(),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
           reject(new Error('Database readiness probe timed out.'));
@@ -70,10 +153,7 @@ export async function checkDatabaseHealth(databaseUrl?: string): Promise<Databas
       message: 'PostgreSQL connection verified via Prisma.',
       checkedAt,
     };
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Unknown database error';
-    console.warn('[ois-api] Database readiness probe failed:', errorMessage);
-
+  } catch {
     return {
       status: 'unavailable',
       provider: 'postgresql',
@@ -84,6 +164,7 @@ export async function checkDatabaseHealth(databaseUrl?: string): Promise<Databas
       checkedAt,
     };
   } finally {
+    activeReadinessProbes = Math.max(0, activeReadinessProbes - 1);
     if (timer) {
       clearTimeout(timer);
     }

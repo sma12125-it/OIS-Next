@@ -17,6 +17,7 @@ export function createHealthRouter(env: ApiEnv): Router {
       timestamp: new Date().toISOString(),
     });
 
+    res.setHeader('Cache-Control', 'no-store');
     res.status(200).json(payload);
   });
 
@@ -41,7 +42,8 @@ export function createHealthRouter(env: ApiEnv): Router {
         },
       });
 
-      res.status(isReady ? 200 : 503).json(payload);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(isReady ? 200 : env.HEALTH_DEGRADED_STATUS_CODE).json(payload);
     } catch (error) {
       next(error);
     }

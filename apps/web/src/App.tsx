@@ -140,35 +140,35 @@ export default function App() {
   const dbStatusMeta = databaseHealth ? getDatabaseTone(databaseHealth.status) : null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 dark:bg-[#0b0f14] dark:text-slate-100">
-      <header className="border-b border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111722]">
+    <div className="min-h-screen flex flex-col bg-ois-bg text-ois-text">
+      <header className="border-b border-ois-border bg-ois-surface">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-8 px-6 py-4">
           <a
             href="#overview"
-            className="text-base font-semibold tracking-tight text-slate-900 whitespace-nowrap shrink-0 dark:text-slate-100"
+            className="text-base font-semibold tracking-tight text-ois-text whitespace-nowrap shrink-0"
           >
             OIS Next
           </a>
 
           <nav
             aria-label="Primary navigation"
-            className="hidden sm:flex items-center gap-6 text-sm font-medium text-slate-600 dark:text-slate-300"
+            className="hidden sm:flex items-center gap-6 text-sm font-medium text-ois-text-secondary"
           >
             <a
               href="#overview"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 dark:hover:text-white"
+              className="hover:text-ois-text transition-colors whitespace-nowrap shrink-0"
             >
               Overview
             </a>
             <a
               href="#health"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 dark:hover:text-white"
+              className="hover:text-ois-text transition-colors whitespace-nowrap shrink-0"
             >
               Runtime Health
             </a>
             <a
               href="#architecture"
-              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 dark:hover:text-white"
+              className="hover:text-ois-text transition-colors whitespace-nowrap shrink-0"
             >
               Architecture
             </a>
@@ -182,17 +182,17 @@ export default function App() {
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-10 space-y-10">
         <section id="overview" className="space-y-4">
-          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-ois-text-muted">
             <span>Milestone M0-001</span>
             <span aria-hidden="true">·</span>
             <span>Repository Bootstrap &amp; Runtime Skeleton</span>
           </div>
 
-          <h1 className="max-w-3xl text-3xl font-semibold tracking-tight text-slate-900 text-balance sm:text-4xl dark:text-slate-100">
+          <h1 className="max-w-3xl text-3xl font-semibold tracking-tight text-ois-text text-balance sm:text-4xl">
             AI Organization Operating Environment
           </h1>
 
-          <p className="max-w-2xl text-base leading-relaxed text-slate-600 dark:text-slate-300">
+          <p className="max-w-2xl text-base leading-relaxed text-ois-text-secondary">
             This foundation establishes the separated TypeScript workspace architecture, shared Zod
             contracts, Express API runtime, and PostgreSQL/Prisma readiness layer for OIS Next.
             Internal OIS applications, authentication, and workspace orchestration will build on top
@@ -205,11 +205,11 @@ export default function App() {
             <div className="space-y-1">
               <h2
                 id="health-heading"
-                className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100"
+                className="text-lg font-semibold tracking-tight text-ois-text"
               >
                 Runtime &amp; Database Readiness
               </h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-sm text-ois-text-muted">
                 Live responses from <span className="font-mono">/api/v1/health/live</span> and{' '}
                 <span className="font-mono">/api/v1/health/ready</span> validated against{' '}
                 <span className="font-mono">@ois/contracts</span>.
@@ -220,7 +220,7 @@ export default function App() {
               type="button"
               onClick={() => void loadHealth()}
               disabled={isLoading}
-              className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-800 disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:bg-blue-600 dark:hover:bg-blue-500"
+              className="inline-flex items-center justify-center gap-2 rounded-lg bg-ois-accent px-4 py-2 text-sm font-medium text-ois-accent-contrast transition-colors hover:bg-ois-accent-hover disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
             >
               <RefreshCw
                 className={`h-4 w-4 shrink-0 ${isLoading ? 'animate-spin' : ''}`}
@@ -231,26 +231,26 @@ export default function App() {
           </div>
 
           {errorMessage && (
-            <Surface className="p-5 border-rose-200 dark:border-rose-900/60">
+            <Surface className="p-5 border-ois-status-critical-border">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                 <StatusIndicator tone="critical" label="Backend Health Request Failed" />
-                <span className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-mono text-ois-text-muted">
                   /api/v1/health/*
                 </span>
               </div>
-              <p className="mt-2 text-sm text-slate-700 dark:text-slate-300">{errorMessage}</p>
+              <p className="mt-2 text-sm text-ois-text-secondary">{errorMessage}</p>
             </Surface>
           )}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-stretch">
             <Surface as="article" className="p-6 flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between gap-4 pb-4 border-b border-ois-border-subtle">
                   <div>
-                    <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                    <h3 className="text-base font-semibold text-ois-text">
                       Backend API Liveness
                     </h3>
-                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    <p className="text-xs font-mono text-ois-text-muted">
                       GET /api/v1/health/live
                     </p>
                   </div>
@@ -281,7 +281,7 @@ export default function App() {
                     />
                   </dl>
                 ) : (
-                  <div className="py-8 text-sm text-slate-500 dark:text-slate-400">
+                  <div className="py-8 text-sm text-ois-text-muted">
                     {isLoading
                       ? 'Requesting API liveness contract…'
                       : 'No liveness response available.'}
@@ -292,12 +292,12 @@ export default function App() {
 
             <Surface as="article" className="p-6 flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
+                <div className="flex items-center justify-between gap-4 pb-4 border-b border-ois-border-subtle">
                   <div>
-                    <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                    <h3 className="text-base font-semibold text-ois-text">
                       PostgreSQL &amp; Prisma Readiness
                     </h3>
-                    <p className="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    <p className="text-xs font-mono text-ois-text-muted">
                       GET /api/v1/health/ready
                     </p>
                   </div>
@@ -337,7 +337,7 @@ export default function App() {
                     />
                   </dl>
                 ) : (
-                  <div className="py-8 text-sm text-slate-500 dark:text-slate-400">
+                  <div className="py-8 text-sm text-ois-text-muted">
                     {isLoading
                       ? 'Evaluating database readiness contract…'
                       : 'No readiness response available.'}
@@ -346,8 +346,8 @@ export default function App() {
               </div>
 
               {databaseHealth && (
-                <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800">
-                  <p className="text-sm text-slate-600 dark:text-slate-300">
+                <div className="mt-4 pt-4 border-t border-ois-border-subtle">
+                  <p className="text-sm text-ois-text-secondary">
                     {databaseHealth.message}
                   </p>
                 </div>
@@ -360,11 +360,11 @@ export default function App() {
           <div className="space-y-1">
             <h2
               id="architecture-heading"
-              className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100"
+              className="text-lg font-semibold tracking-tight text-ois-text"
             >
               Workspace Architecture
             </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
+            <p className="text-sm text-ois-text-muted">
               Clean separation across frontend, backend, shared contracts, infrastructure, and
               documentation.
             </p>
@@ -374,7 +374,7 @@ export default function App() {
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
+                  <tr className="border-b border-ois-border bg-ois-surface-subtle text-xs font-medium text-ois-text-muted">
                     <th scope="col" className="py-3 px-4">
                       Location
                     </th>
@@ -389,22 +389,22 @@ export default function App() {
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 text-sm dark:divide-slate-800/80">
+                <tbody className="divide-y divide-ois-border-subtle text-sm">
                   {WORKSPACE_LAYERS.map((layer) => (
                     <tr
                       key={layer.path}
-                      className="hover:bg-slate-50/80 transition-colors dark:hover:bg-slate-800/40"
+                      className="hover:bg-ois-surface-hover transition-colors"
                     >
-                      <td className="py-3 px-4 font-mono text-xs text-slate-900 whitespace-nowrap dark:text-slate-100">
+                      <td className="py-3 px-4 font-mono text-xs text-ois-text whitespace-nowrap">
                         {layer.path}
                       </td>
-                      <td className="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap dark:text-slate-300">
+                      <td className="py-3 px-4 font-mono text-xs text-ois-text-secondary whitespace-nowrap">
                         {layer.packageName}
                       </td>
-                      <td className="py-3 px-4 font-medium text-slate-800 dark:text-slate-200">
+                      <td className="py-3 px-4 font-medium text-ois-text">
                         {layer.role}
                       </td>
-                      <td className="py-3 px-4 text-slate-600 dark:text-slate-400">
+                      <td className="py-3 px-4 text-ois-text-muted">
                         {layer.scope}
                       </td>
                     </tr>
@@ -416,8 +416,8 @@ export default function App() {
         </section>
       </main>
 
-      <footer className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-[#111722]">
-        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between dark:text-slate-400">
+      <footer className="border-t border-ois-border bg-ois-surface">
+        <div className="mx-auto flex max-w-6xl flex-col gap-2 px-6 py-4 text-xs text-ois-text-muted sm:flex-row sm:items-center sm:justify-between">
           <span>OIS Next · AI Organization Operating Environment</span>
           <span>Task OIS-NEXT-M0-001 · Foundation Baseline</span>
         </div>

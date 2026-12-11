@@ -22,8 +22,10 @@ async function fetchJsonEndpoint(url: string): Promise<{ status: number; body: u
   });
 
   const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.includes('application/json')) {
-    throw new Error(`Expected JSON response from ${url} (received status ${response.status}).`);
+  if (!contentType.toLowerCase().includes('application/json')) {
+    throw new Error(
+      `Expected JSON response from ${url} (received status ${response.status}, content-type "${contentType || 'none'}").`,
+    );
   }
 
   const body: unknown = await response.json();

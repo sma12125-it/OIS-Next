@@ -35,5 +35,19 @@ npm run db:migrate
 
 ## Health Endpoints
 
-- `GET /api/v1/health/live` — Process liveness check (`LivenessResponseSchema`)
-- `GET /api/v1/health/ready` — API + PostgreSQL/Prisma readiness probe (`ReadinessResponseSchema`)
+- `GET /api/v1/health/live` — Process liveness check (`LivenessResponseSchema`, HTTP `200`, independent of PostgreSQL)
+- `GET /api/v1/health/ready` — API + PostgreSQL/Prisma readiness probe (`ReadinessResponseSchema`, HTTP `200` when ready)
+  - Degraded HTTP status is controlled server-side via `HEALTH_DEGRADED_STATUS_CODE`:
+    - Standard Cloud / On-Premises / Hybrid default: `503`
+    - Google AI Studio preview: `424` (avoids nginx `error_page 502 503 504 = /warmup.html` interception while preserving non-2xx readiness signaling and JSON output)
+
+## Environment & Credentials
+
+- Copy `.env.example` to `.env` for local development only.
+- Sample values in `.env.example` and `infrastructure/docker/docker-compose.yml` (`POSTGRES_USER`, `POSTGRES_PASSWORD`, `DATABASE_URL`) are **development-only defaults** for local Docker PostgreSQL. Never reuse development defaults in staging or production.
+- Production deployments must set `NODE_ENV="production"` and inject `DATABASE_URL` and runtime configuration from an external secret manager.
+
+## Runtime & AI Studio Compatibility
+
+- The active full-stack runtime (`npm run dev` / `npm run start`) boots `server.ts`, mounting `@ois/api` alongside `@ois/web` (`apps/web/vite.config.ts`).
+- Root `vite.config.ts`, `index.html`, and `src/*` are retained as Google AI Studio Build compatibility shims (`DISABLE_HMR` and root preview/template entry expectations) and delegate to `apps/web`.

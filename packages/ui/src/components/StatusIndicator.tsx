@@ -8,10 +8,10 @@ export interface StatusIndicatorProps {
 }
 
 const TONE_CLASSES: Record<SemanticTone, string> = {
-  nominal: 'text-emerald-700 dark:text-emerald-400',
-  attention: 'text-amber-700 dark:text-amber-400',
-  critical: 'text-rose-700 dark:text-rose-400',
-  neutral: 'text-slate-600 dark:text-slate-400',
+  nominal: 'text-ois-status-nominal',
+  attention: 'text-ois-status-attention',
+  critical: 'text-ois-status-critical',
+  neutral: 'text-ois-status-neutral',
 };
 
 export function StatusIndicator({ tone, label }: StatusIndicatorProps) {

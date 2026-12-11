@@ -11,16 +11,16 @@ export function ThemeSwitch({ theme, onChange }: ThemeSwitchProps) {
     <div
       role="group"
       aria-label="Color theme"
-      className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-slate-800 dark:bg-slate-900"
+      className="inline-flex items-center rounded-lg border border-ois-border bg-ois-surface-subtle p-0.5"
     >
       <button
         type="button"
         onClick={() => onChange('light')}
         aria-pressed={theme === 'light'}
-        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring ${
           theme === 'light'
-            ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
-            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+            ? 'bg-ois-surface text-ois-text shadow-xs'
+            : 'text-ois-text-muted hover:text-ois-text'
         }`}
       >
         <Sun className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -30,10 +30,10 @@ export function ThemeSwitch({ theme, onChange }: ThemeSwitchProps) {
         type="button"
         onClick={() => onChange('dark')}
         aria-pressed={theme === 'dark'}
-        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 ${
+        className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring ${
           theme === 'dark'
-            ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
-            : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
+            ? 'bg-ois-surface text-ois-text shadow-xs'
+            : 'text-ois-text-muted hover:text-ois-text'
         }`}
       >
         <Moon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

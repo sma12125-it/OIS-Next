@@ -20,7 +20,6 @@
     "db:migrate": "npm --workspace=@ois/api run db:migrate"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
     "@prisma/client": "^6.19.3",
     "@tailwindcss/vite": "^4.3.3",
     "@types/pg": "^8.23.1",

@@ -6,20 +6,63 @@
   --ois-bg: #f8fafc;
   --ois-surface: #ffffff;
   --ois-surface-subtle: #f1f5f9;
+  --ois-surface-hover: #f8fafc;
   --ois-border: #e2e8f0;
+  --ois-border-subtle: #f1f5f9;
   --ois-text: #0f172a;
-  --ois-text-muted: #475569;
+  --ois-text-secondary: #334155;
+  --ois-text-muted: #64748b;
   --ois-accent: #1d4ed8;
+  --ois-accent-hover: #1e40af;
+  --ois-accent-contrast: #ffffff;
+  --ois-status-nominal: #047857;
+  --ois-status-attention: #b45309;
+  --ois-status-critical: #be123c;
+  --ois-status-critical-border: #fecdd3;
+  --ois-status-neutral: #475569;
+  --ois-focus-ring: #2563eb;
 }
 
 .dark {
   --ois-bg: #0b0f14;
   --ois-surface: #111722;
   --ois-surface-subtle: #18202c;
+  --ois-surface-hover: rgba(30, 41, 59, 0.4);
   --ois-border: #1e293b;
+  --ois-border-subtle: rgba(30, 41, 59, 0.8);
   --ois-text: #f1f5f9;
+  --ois-text-secondary: #cbd5e1;
   --ois-text-muted: #94a3b8;
   --ois-accent: #3b82f6;
+  --ois-accent-hover: #60a5fa;
+  --ois-accent-contrast: #ffffff;
+  --ois-status-nominal: #34d399;
+  --ois-status-attention: #fbbf24;
+  --ois-status-critical: #fb7185;
+  --ois-status-critical-border: rgba(136, 19, 55, 0.6);
+  --ois-status-neutral: #94a3b8;
+  --ois-focus-ring: #60a5fa;
+}
+
+@theme inline {
+  --color-ois-bg: var(--ois-bg);
+  --color-ois-surface: var(--ois-surface);
+  --color-ois-surface-subtle: var(--ois-surface-subtle);
+  --color-ois-surface-hover: var(--ois-surface-hover);
+  --color-ois-border: var(--ois-border);
+  --color-ois-border-subtle: var(--ois-border-subtle);
+  --color-ois-text: var(--ois-text);
+  --color-ois-text-secondary: var(--ois-text-secondary);
+  --color-ois-text-muted: var(--ois-text-muted);
+  --color-ois-accent: var(--ois-accent);
+  --color-ois-accent-hover: var(--ois-accent-hover);
+  --color-ois-accent-contrast: var(--ois-accent-contrast);
+  --color-ois-status-nominal: var(--ois-status-nominal);
+  --color-ois-status-attention: var(--ois-status-attention);
+  --color-ois-status-critical: var(--ois-status-critical);
+  --color-ois-status-critical-border: var(--ois-status-critical-border);
+  --color-ois-status-neutral: var(--ois-status-neutral);
+  --color-ois-focus-ring: var(--ois-focus-ring);
 }
 
 @layer base {
