@@ -1,15 +1,15 @@
 import { DESKTOP_APPS } from '../registry.ts';
-import type { DesktopAppId } from '../types.ts';
+import type { DesktopAppId, DesktopWindowState } from '../types.ts';
 
 export interface DesktopShortcutsProps {
-  openAppIds: DesktopAppId[];
+  windows: Partial<Record<DesktopAppId, DesktopWindowState>>;
   activeAppId: DesktopAppId | null;
   onOpenApp: (id: DesktopAppId) => void;
   variant?: 'rail' | 'launcher';
 }
 
 export function DesktopShortcuts({
-  openAppIds,
+  windows,
   activeAppId,
   onOpenApp,
   variant = 'rail',
@@ -47,8 +47,10 @@ export function DesktopShortcuts({
       >
         {DESKTOP_APPS.map((app) => {
           const Icon = app.icon;
-          const isOpen = openAppIds.includes(app.id);
-          const isActive = activeAppId === app.id;
+          const win = windows[app.id];
+          const isOpen = Boolean(win);
+          const isMinimized = Boolean(win?.isMinimized);
+          const isActive = activeAppId === app.id && !isMinimized;
 
           return (
             <button
@@ -65,7 +67,7 @@ export function DesktopShortcuts({
               <div className="flex items-start gap-3">
                 <div
                   className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md transition-colors ${
-                    isActive || isOpen
+                    isActive || (isOpen && !isMinimized)
                       ? 'bg-ois-accent-soft text-ois-accent'
                       : 'bg-ois-surface-subtle text-ois-text-secondary group-hover:text-ois-text'
                   }`}
@@ -78,13 +80,13 @@ export function DesktopShortcuts({
                     <span className="truncate text-sm font-semibold text-ois-text">
                       {app.title}
                     </span>
-                    {(isActive || isOpen) && (
+                    {isOpen && (
                       <span
                         className={`shrink-0 text-xs font-medium ${
                           isActive ? 'text-ois-accent' : 'text-ois-text-muted'
                         }`}
                       >
-                        {isActive ? 'Active' : 'Open'}
+                        {isActive ? 'Active' : isMinimized ? 'Minimized' : 'Open'}
                       </span>
                     )}
                   </div>

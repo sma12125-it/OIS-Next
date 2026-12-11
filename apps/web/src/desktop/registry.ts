@@ -1,28 +1,20 @@
-import { Activity, SlidersHorizontal } from 'lucide-react';
+import type { ComponentType } from 'react';
 import { SettingsApp } from '../apps/settings/SettingsApp.tsx';
 import { SystemStatusApp } from '../apps/system-status/SystemStatusApp.tsx';
+import { DESKTOP_APP_METADATA } from './appMetadata.ts';
 import type { DesktopAppDefinition, DesktopAppId } from './types.ts';
 
-export const DESKTOP_APPS: readonly DesktopAppDefinition[] = [
-  {
-    id: 'system-status',
-    title: 'System Status',
-    subtitle: 'Live API & database readiness',
-    description: 'Inspect backend liveness, PostgreSQL connectivity, and shared contract health.',
-    category: 'Operations',
-    icon: Activity,
-    component: SystemStatusApp,
-  },
-  {
-    id: 'settings',
-    title: 'Settings',
-    subtitle: 'Theme & workspace preferences',
-    description: 'Configure light/dark appearance and review active desktop session settings.',
-    category: 'Preferences',
-    icon: SlidersHorizontal,
-    component: SettingsApp,
-  },
-];
+const DESKTOP_APP_COMPONENTS: Record<DesktopAppId, ComponentType> = {
+  'system-status': SystemStatusApp,
+  settings: SettingsApp,
+};
+
+const DESKTOP_APP_ORDER: readonly DesktopAppId[] = ['system-status', 'settings'];
+
+export const DESKTOP_APPS: readonly DesktopAppDefinition[] = DESKTOP_APP_ORDER.map((id) => ({
+  ...DESKTOP_APP_METADATA[id],
+  component: DESKTOP_APP_COMPONENTS[id],
+}));
 
 export const DESKTOP_APP_MAP: Record<DesktopAppId, DesktopAppDefinition> = DESKTOP_APPS.reduce(
   (acc, app) => {

@@ -1,11 +1,12 @@
 import { LayoutGrid } from 'lucide-react';
 import { ThemeSwitch, type ThemeMode } from '@ois/ui';
 import { getDesktopApp } from '../registry.ts';
-import type { DesktopAppId } from '../types.ts';
+import type { DesktopAppId, DesktopWindowState } from '../types.ts';
 
 export interface DesktopTopBarProps {
   activeAppId: DesktopAppId | null;
   openAppIds: DesktopAppId[];
+  windows: Partial<Record<DesktopAppId, DesktopWindowState>>;
   theme: ThemeMode;
   onChangeTheme: (theme: ThemeMode) => void;
   onShowDesktop: () => void;
@@ -15,14 +16,19 @@ export interface DesktopTopBarProps {
 export function DesktopTopBar({
   activeAppId,
   openAppIds,
+  windows,
   theme,
   onChangeTheme,
   onShowDesktop,
   onSelectApp,
 }: DesktopTopBarProps) {
   const activeApp = activeAppId ? getDesktopApp(activeAppId) : null;
+  const hasVisibleWindow = openAppIds.some((id) => {
+    const win = windows[id];
+    return Boolean(win && !win.isMinimized);
+  });
   const resumableAppId =
-    !activeApp && openAppIds.length > 0 ? openAppIds[openAppIds.length - 1] : null;
+    !hasVisibleWindow && openAppIds.length > 0 ? openAppIds[openAppIds.length - 1] : null;
   const resumableApp = resumableAppId ? getDesktopApp(resumableAppId) : null;
 
   return (
@@ -43,7 +49,7 @@ export function DesktopTopBar({
         </div>
 
         <div className="flex items-center justify-end gap-2 sm:gap-3 shrink-0">
-          {activeApp ? (
+          {hasVisibleWindow ? (
             <button
               type="button"
               onClick={onShowDesktop}
