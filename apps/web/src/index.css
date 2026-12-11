@@ -1,0 +1,47 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+@source "../../../packages/ui/src";
+
+:root {
+  --ois-bg: #f8fafc;
+  --ois-surface: #ffffff;
+  --ois-surface-subtle: #f1f5f9;
+  --ois-border: #e2e8f0;
+  --ois-text: #0f172a;
+  --ois-text-muted: #475569;
+  --ois-accent: #1d4ed8;
+}
+
+.dark {
+  --ois-bg: #0b0f14;
+  --ois-surface: #111722;
+  --ois-surface-subtle: #18202c;
+  --ois-border: #1e293b;
+  --ois-text: #f1f5f9;
+  --ois-text-muted: #94a3b8;
+  --ois-accent: #3b82f6;
+}
+
+@layer base {
+  html {
+    font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: var(--ois-bg);
+    color: var(--ois-text);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  code,
+  pre,
+  .font-mono {
+    font-family: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}

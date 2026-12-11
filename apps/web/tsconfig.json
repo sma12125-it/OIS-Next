@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client"],
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true,
+    "paths": {
+      "@ois/contracts": ["../../packages/contracts/src/index.ts"],
+      "@ois/ui": ["../../packages/ui/src/index.ts"],
+      "@ois/config": ["../../packages/config/src/index.ts"]
+    }
+  },
+  "include": ["src"]
+}

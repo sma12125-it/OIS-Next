@@ -1,0 +1,6 @@
+{
+  "name": "OIS Next",
+  "description": "AI Organization Operating Environment — Runtime Foundation",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
