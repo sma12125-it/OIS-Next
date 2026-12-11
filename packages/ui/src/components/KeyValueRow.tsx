@@ -11,7 +11,7 @@ export function KeyValueRow({ label, value, mono = false }: KeyValueRowProps) {
     <div className="flex flex-col gap-1 py-3 border-b border-ois-border-subtle last:border-b-0 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <dt className="text-sm text-ois-text-muted">{label}</dt>
       <dd
-        className={`text-sm font-medium text-ois-text sm:text-right ${
+        className={`text-sm font-medium text-ois-text sm:text-end ${
           mono ? 'font-mono tabular-nums' : ''
         }`.trim()}
       >

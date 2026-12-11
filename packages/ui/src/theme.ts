@@ -43,3 +43,30 @@ export function applyThemeToDocument(theme: ThemeMode): void {
     // Ignore storage access restrictions
   }
 }
+
+export function resetThemeToSystemPreference(): ThemeMode {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return 'light';
+  }
+
+  try {
+    window.localStorage.removeItem(OIS_THEME_STORAGE_KEY);
+  } catch {
+    // Ignore storage access restrictions
+  }
+
+  const systemTheme: ThemeMode =
+    window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
+      ? 'dark'
+      : 'light';
+
+  const root = document.documentElement;
+  if (systemTheme === 'dark') {
+    root.classList.add('dark');
+  } else {
+    root.classList.remove('dark');
+  }
+  root.style.colorScheme = systemTheme;
+
+  return systemTheme;
+}

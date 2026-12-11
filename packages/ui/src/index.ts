@@ -1,6 +1,7 @@
 export {
   applyThemeToDocument,
   OIS_THEME_STORAGE_KEY,
+  resetThemeToSystemPreference,
   resolveInitialTheme,
   type ThemeMode,
 } from './theme.ts';
