@@ -14,9 +14,10 @@ export function DesktopShell() {
   const openApp = useDesktopStore((state) => state.openApp);
   const closeApp = useDesktopStore((state) => state.closeApp);
   const setActiveApp = useDesktopStore((state) => state.setActiveApp);
+  const setTheme = useDesktopStore((state) => state.setTheme);
 
   useEffect(() => {
-    applyThemeToDocument(theme);
+    applyThemeToDocument(theme, { persist: false });
   }, [theme]);
 
   return (
@@ -24,6 +25,8 @@ export function DesktopShell() {
       <DesktopTopBar
         activeAppId={activeAppId}
         openAppIds={openAppIds}
+        theme={theme}
+        onChangeTheme={setTheme}
         onShowDesktop={() => setActiveApp(null)}
         onSelectApp={openApp}
       />

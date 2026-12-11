@@ -23,7 +23,14 @@ export function resolveInitialTheme(): ThemeMode {
   return 'light';
 }
 
-export function applyThemeToDocument(theme: ThemeMode): void {
+export interface ApplyThemeOptions {
+  persist?: boolean;
+}
+
+export function applyThemeToDocument(
+  theme: ThemeMode,
+  options: ApplyThemeOptions = {},
+): void {
   if (typeof document === 'undefined') {
     return;
   }
@@ -37,10 +44,12 @@ export function applyThemeToDocument(theme: ThemeMode): void {
 
   root.style.colorScheme = theme;
 
-  try {
-    window.localStorage.setItem(OIS_THEME_STORAGE_KEY, theme);
-  } catch {
-    // Ignore storage access restrictions
+  if (options.persist ?? true) {
+    try {
+      window.localStorage.setItem(OIS_THEME_STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage access restrictions
+    }
   }
 }
 
@@ -60,13 +69,7 @@ export function resetThemeToSystemPreference(): ThemeMode {
       ? 'dark'
       : 'light';
 
-  const root = document.documentElement;
-  if (systemTheme === 'dark') {
-    root.classList.add('dark');
-  } else {
-    root.classList.remove('dark');
-  }
-  root.style.colorScheme = systemTheme;
+  applyThemeToDocument(systemTheme, { persist: false });
 
   return systemTheme;
 }

@@ -1,10 +1,13 @@
 import { LayoutGrid } from 'lucide-react';
+import { ThemeSwitch, type ThemeMode } from '@ois/ui';
 import { getDesktopApp } from '../registry.ts';
 import type { DesktopAppId } from '../types.ts';
 
 export interface DesktopTopBarProps {
   activeAppId: DesktopAppId | null;
   openAppIds: DesktopAppId[];
+  theme: ThemeMode;
+  onChangeTheme: (theme: ThemeMode) => void;
   onShowDesktop: () => void;
   onSelectApp: (id: DesktopAppId) => void;
 }
@@ -12,6 +15,8 @@ export interface DesktopTopBarProps {
 export function DesktopTopBar({
   activeAppId,
   openAppIds,
+  theme,
+  onChangeTheme,
   onShowDesktop,
   onSelectApp,
 }: DesktopTopBarProps) {
@@ -22,7 +27,7 @@ export function DesktopTopBar({
 
   return (
     <header className="shrink-0 border-b border-ois-border bg-ois-surface">
-      <div className="mx-auto flex h-12 md:h-14 max-w-7xl items-center justify-between gap-4 sm:gap-8 px-4 sm:px-6">
+      <div className="mx-auto flex h-12 md:h-14 max-w-7xl items-center justify-between gap-3 sm:gap-8 px-4 sm:px-6">
         <button
           type="button"
           onClick={onShowDesktop}
@@ -31,13 +36,13 @@ export function DesktopTopBar({
           OIS Next
         </button>
 
-        <div className="hidden sm:flex min-w-0 items-center justify-center">
+        <div className="hidden md:flex min-w-0 items-center justify-center">
           <span className="truncate text-sm font-medium text-ois-text-secondary">
             {activeApp ? activeApp.title : 'Desktop Workspace'}
           </span>
         </div>
 
-        <div className="flex items-center justify-end shrink-0">
+        <div className="flex items-center justify-end gap-2 sm:gap-3 shrink-0">
           {activeApp ? (
             <button
               type="button"
@@ -57,10 +62,12 @@ export function DesktopTopBar({
               <span>Return to {resumableApp.title}</span>
             </button>
           ) : (
-            <span className="text-xs font-medium text-ois-text-muted whitespace-nowrap">
+            <span className="hidden sm:inline text-xs font-medium text-ois-text-muted whitespace-nowrap">
               Workspace Ready
             </span>
           )}
+
+          <ThemeSwitch theme={theme} onChange={onChangeTheme} compact />
         </div>
       </div>
     </header>
