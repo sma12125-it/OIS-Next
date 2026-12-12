@@ -12,7 +12,7 @@ export function SettingsApp() {
   const theme = useDesktopStore((state) => state.theme);
   const setTheme = useDesktopStore((state) => state.setTheme);
   const resetThemeToSystem = useDesktopStore((state) => state.resetThemeToSystem);
-  const openAppCount = useDesktopStore((state) => state.openAppIds.length);
+  const openAppCount = useDesktopStore((state) => state.windowOrder.length);
 
   return (
     <div className="space-y-6">

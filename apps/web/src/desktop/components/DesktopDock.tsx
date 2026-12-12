@@ -1,13 +1,15 @@
 import { DESKTOP_APPS } from '../registry.ts';
-import type { DesktopAppId, DesktopWindowState } from '../types.ts';
+import type { DesktopAppId, DesktopWindowState, WindowId } from '../types.ts';
 
 export interface DesktopDockProps {
-  windows: Partial<Record<DesktopAppId, DesktopWindowState>>;
-  activeAppId: DesktopAppId | null;
+  windows: Record<WindowId, DesktopWindowState>;
+  activeWindowId: WindowId | null;
   onSelectApp: (id: DesktopAppId) => void;
 }
 
-export function DesktopDock({ windows, activeAppId, onSelectApp }: DesktopDockProps) {
+export function DesktopDock({ windows, activeWindowId, onSelectApp }: DesktopDockProps) {
+  const windowList = Object.values(windows);
+
   return (
     <footer className="shrink-0 border-t border-ois-border bg-ois-surface">
       <nav
@@ -16,10 +18,10 @@ export function DesktopDock({ windows, activeAppId, onSelectApp }: DesktopDockPr
       >
         {DESKTOP_APPS.map((app) => {
           const Icon = app.icon;
-          const win = windows[app.id];
+          const win = windowList.find((candidate) => candidate.appId === app.id);
           const isOpen = Boolean(win);
-          const isMinimized = Boolean(win?.isMinimized);
-          const isActive = activeAppId === app.id && !isMinimized;
+          const isMinimized = win?.state === 'minimized';
+          const isActive = Boolean(win && activeWindowId === win.windowId && !isMinimized);
 
           return (
             <button

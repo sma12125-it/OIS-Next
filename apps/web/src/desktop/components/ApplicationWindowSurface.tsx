@@ -7,6 +7,11 @@ import {
   type ReactNode,
 } from 'react';
 import { Maximize2, Minimize2, Minus, X } from 'lucide-react';
+import {
+  createPointerCaptureController,
+  isInteractiveTitleBarTarget,
+  type PointerCaptureController,
+} from '../pointerCaptureSession.ts';
 import type {
   DesktopAppDefinition,
   DesktopWindowState,
@@ -29,11 +34,6 @@ export interface ApplicationWindowSurfaceProps {
   onMove: (x: number, y: number) => void;
   onResize: (bounds: WindowBounds) => void;
   children: ReactNode;
-}
-
-interface ActivePointerSession {
-  pointerId: number;
-  cleanup: () => void;
 }
 
 const RESIZE_HANDLES: ReadonlyArray<{
@@ -65,26 +65,23 @@ export function ApplicationWindowSurface({
   children,
 }: ApplicationWindowSurfaceProps) {
   const Icon = app.icon;
-  const activeSessionRef = useRef<ActivePointerSession | null>(null);
+  const pointerControllerRef = useRef<PointerCaptureController | null>(null);
+  if (!pointerControllerRef.current) {
+    pointerControllerRef.current = createPointerCaptureController();
+  }
+
+  const isMinimized = windowState.state === 'minimized';
+  const isMaximized = windowState.state === 'maximized';
 
   const isVisibleOnCurrentViewport = isDesktopViewport
-    ? !windowState.isMinimized
-    : isActive && !windowState.isMinimized;
+    ? !isMinimized
+    : isActive && !isMinimized;
 
   const canDragOrResize =
-    isDesktopViewport && isVisibleOnCurrentViewport && !windowState.isMaximized;
+    isDesktopViewport && isVisibleOnCurrentViewport && windowState.state === 'normal';
 
   const endPointerSession = useCallback((expectedPointerId?: number) => {
-    const session = activeSessionRef.current;
-    if (!session) {
-      return;
-    }
-    if (expectedPointerId !== undefined && session.pointerId !== expectedPointerId) {
-      return;
-    }
-
-    activeSessionRef.current = null;
-    session.cleanup();
+    pointerControllerRef.current?.end(expectedPointerId);
   }, []);
 
   useEffect(() => {
@@ -99,74 +96,6 @@ export function ApplicationWindowSurface({
     };
   }, [endPointerSession]);
 
-  const startPointerCaptureSession = (
-    element: HTMLDivElement,
-    pointerId: number,
-    onPointerMove: (event: globalThis.PointerEvent) => void,
-  ) => {
-    endPointerSession();
-
-    const handlePointerMove = (moveEvent: globalThis.PointerEvent) => {
-      if (
-        moveEvent.pointerId !== pointerId ||
-        activeSessionRef.current?.pointerId !== pointerId
-      ) {
-        return;
-      }
-      onPointerMove(moveEvent);
-    };
-
-    const handlePointerEnd = (endEvent: globalThis.PointerEvent) => {
-      if (endEvent.pointerId !== pointerId) {
-        return;
-      }
-      endPointerSession(pointerId);
-    };
-
-    element.addEventListener('pointermove', handlePointerMove);
-    element.addEventListener('pointerup', handlePointerEnd);
-    element.addEventListener('pointercancel', handlePointerEnd);
-    element.addEventListener('lostpointercapture', handlePointerEnd);
-
-    let cleaned = false;
-    const cleanup = () => {
-      if (cleaned) {
-        return;
-      }
-      cleaned = true;
-
-      element.removeEventListener('pointermove', handlePointerMove);
-      element.removeEventListener('pointerup', handlePointerEnd);
-      element.removeEventListener('pointercancel', handlePointerEnd);
-      element.removeEventListener('lostpointercapture', handlePointerEnd);
-
-      try {
-        if (
-          typeof element.releasePointerCapture === 'function' &&
-          (typeof element.hasPointerCapture !== 'function' ||
-            element.hasPointerCapture(pointerId))
-        ) {
-          element.releasePointerCapture(pointerId);
-        }
-      } catch {
-        // Ignore if capture was already released or element detached
-      }
-    };
-
-    activeSessionRef.current = {
-      pointerId,
-      cleanup,
-    };
-
-    try {
-      if (typeof element.setPointerCapture === 'function') {
-        element.setPointerCapture(pointerId);
-      }
-    } catch {
-      // Ignore if pointer cannot be captured (e.g. synthetic test dispatch)
-    }
-  };
-
   const handleTitleBarPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!isActive) {
       onFocus();
@@ -180,8 +109,7 @@ export function ApplicationWindowSurface({
       return;
     }
 
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('button')) {
+    if (isInteractiveTitleBarTarget(event.target)) {
       return;
     }
 
@@ -191,19 +119,22 @@ export function ApplicationWindowSurface({
     const startX = windowState.bounds.x;
     const startY = windowState.bounds.y;
 
-    startPointerCaptureSession(event.currentTarget, event.pointerId, (moveEvent) => {
-      const dx = moveEvent.clientX - startClientX;
-      const dy = moveEvent.clientY - startClientY;
-      onMove(startX + dx, startY + dy);
-    });
+    pointerControllerRef.current?.start(
+      event.currentTarget,
+      event.pointerId,
+      (moveEvent) => {
+        const dx = moveEvent.clientX - startClientX;
+        const dy = moveEvent.clientY - startClientY;
+        onMove(startX + dx, startY + dy);
+      },
+    );
   };
 
   const handleTitleBarDoubleClick = (event: ReactMouseEvent<HTMLDivElement>) => {
     if (!isDesktopViewport) {
       return;
     }
-    const target = event.target as HTMLElement | null;
-    if (target?.closest('button')) {
+    if (isInteractiveTitleBarTarget(event.target)) {
       return;
     }
     onToggleMaximize();
@@ -231,24 +162,28 @@ export function ApplicationWindowSurface({
     const startClientY = event.clientY;
     const startBounds: WindowBounds = { ...windowState.bounds };
 
-    startPointerCaptureSession(event.currentTarget, event.pointerId, (moveEvent) => {
-      const dx = moveEvent.clientX - startClientX;
-      const dy = moveEvent.clientY - startClientY;
-      const nextBounds = computeResizedWindowBounds(
-        startBounds,
-        direction,
-        dx,
-        dy,
-        workspaceSize,
-        app.minSize,
-      );
-      onResize(nextBounds);
-    });
+    pointerControllerRef.current?.start(
+      event.currentTarget,
+      event.pointerId,
+      (moveEvent) => {
+        const dx = moveEvent.clientX - startClientX;
+        const dy = moveEvent.clientY - startClientY;
+        const nextBounds = computeResizedWindowBounds(
+          startBounds,
+          direction,
+          dx,
+          dy,
+          workspaceSize,
+          app.minSize,
+        );
+        onResize(nextBounds);
+      },
+    );
   };
 
   const desktopFrameStyle =
     isDesktopViewport && isVisibleOnCurrentViewport
-      ? windowState.isMaximized
+      ? isMaximized
         ? { zIndex: windowState.zIndex }
         : {
             left: `${windowState.bounds.x}px`,
@@ -262,6 +197,9 @@ export function ApplicationWindowSurface({
   return (
     <section
       aria-label={app.title}
+      data-window-id={windowState.windowId}
+      data-app-id={windowState.appId}
+      data-window-state={windowState.state}
       hidden={!isVisibleOnCurrentViewport}
       onPointerDownCapture={() => {
         if (isVisibleOnCurrentViewport && !isActive) {
@@ -274,7 +212,7 @@ export function ApplicationWindowSurface({
           ? 'hidden'
           : isDesktopViewport
             ? `absolute flex flex-col overflow-hidden bg-ois-surface transition-shadow ${
-                windowState.isMaximized
+                isMaximized
                   ? 'inset-0 rounded-none border border-ois-border'
                   : 'rounded-lg border'
               } ${
@@ -290,6 +228,7 @@ export function ApplicationWindowSurface({
           <div
             key={handle.direction}
             aria-hidden="true"
+            data-resize-direction={handle.direction}
             onPointerDown={(event) => handleResizePointerDown(handle.direction, event)}
             className={`absolute z-20 touch-none ${handle.className}`}
           />
@@ -346,11 +285,11 @@ export function ApplicationWindowSurface({
                   endPointerSession();
                   onToggleMaximize();
                 }}
-                aria-label={windowState.isMaximized ? `Restore ${app.title}` : `Maximize ${app.title}`}
-                title={windowState.isMaximized ? 'Restore' : 'Maximize'}
+                aria-label={isMaximized ? `Restore ${app.title}` : `Maximize ${app.title}`}
+                title={isMaximized ? 'Restore' : 'Maximize'}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-ois-border bg-ois-surface text-ois-text-secondary transition-colors hover:bg-ois-surface-hover hover:text-ois-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
               >
-                {windowState.isMaximized ? (
+                {isMaximized ? (
                   <Minimize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 ) : (
                   <Maximize2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

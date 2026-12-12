@@ -4,7 +4,7 @@
 |---|---|
 | Milestone | M1 — Web Desktop Environment |
 | Task | M1-002 |
-| Status | Ready for Implementation |
+| Status | Completed — Reviewed and Accepted (2026-12-12) |
 | Repository | `sma12125-it/OIS-Next` |
 | Baseline | Approved OIS Next Architecture |
 | Dependency | M1-001 — Completed and accepted |
@@ -128,3 +128,33 @@ Return:
 - Actual build/typecheck/lint/test results.
 - Any deviations, blockers, or known limitations.
 - Explicit confirmation that no backend, database, Prisma, or API contract changes were made.
+
+## 7. Completion Review
+
+**Review status:** Accepted  
+**Review date:** 2026-12-12  
+**Commit status:** Pending local Git commit (`.git` repository metadata is not present in the AI Studio container; all changes are verified in the workspace and have not been committed or pushed)
+
+### Summary of implemented Window Manager
+
+- **Centralized window state model (`apps/web/src/desktop/types.ts`, `apps/web/src/desktop/store.ts`):**
+  - Every open window carries a distinct, stable `windowId`, `appId` reference, explicit `state` (`'normal' | 'minimized' | 'maximized'`), optional `restoreGeometry` (saved when maximizing and cleared on restore to normal), optional `restoreState` (so restoring a minimized window returns to `'maximized'` or `'normal'` accurately), `bounds`, and `zIndex`.
+  - Centralized Zustand state manages `windowOrder`, `windows`, `activeWindowId`, `workspaceSize`, and `theme`, enforcing a single window per registered application and falling back `activeWindowId` to the topmost visible non-minimized window (or `null`) on minimize/close.
+- **Pointer capture and geometry (`apps/web/src/desktop/pointerCaptureSession.ts`, `apps/web/src/desktop/windowGeometry.ts`, `apps/web/src/desktop/components/ApplicationWindowSurface.tsx`):**
+  - Title-bar dragging and 8-direction desktop resizing (`n`, `s`, `e`, `w`, `ne`, `nw`, `se`, `sw`) use element-level `setPointerCapture(pointerId)`, active `pointerId` filtering, `pointermove`/`pointerup`/`pointercancel`/`lostpointercapture` listeners, and idempotent cleanup on session end, unmount, close, minimize, maximize, or `!canDragOrResize`.
+  - Dragging ignores interactive button controls (`target.closest('button')`); resizing enforces per-app `minSize`, opposite-edge anchoring, and workspace bounds clamping; `setWorkspaceSize` clamps both active `bounds` and `restoreGeometry`.
+  - Mobile viewports render active applications full-screen without resize handles or drag/resize sessions.
+
+### Validation results
+
+- `npm --workspace=@ois/web test`: 13/13 tests passed across 3 suites (central window store lifecycle, pointer-capture session filtering/cleanup, and desktop/maximized/mobile surface rendering).
+- `npm --workspace=@ois/config test`: 3/3 tests passed.
+- `npm run build` (`compile_applet`): passed (`vite build`).
+- `npm run lint` (`lint_applet`): passed (`tsc --noEmit` across root and `@ois/contracts`, `@ois/config`, `@ois/ui`, `@ois/api`, `@ois/web`).
+
+### Verified implementation boundaries
+
+- No backend (`apps/api`), database, Prisma schema/migration, API route, or `@ois/contracts` changes were made.
+- No multi-instance windows, snapping/tiling, layout persistence, routing frameworks, or third-party drag/resize libraries were introduced.
+
+**Decision:** M1-002 is complete and accepted. Proceed to M1-003 when ready.

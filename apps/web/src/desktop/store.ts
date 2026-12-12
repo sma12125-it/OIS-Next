@@ -10,6 +10,7 @@ import type {
   DesktopAppId,
   DesktopWindowState,
   WindowBounds,
+  WindowId,
   WindowSize,
 } from './types.ts';
 import {
@@ -20,422 +21,597 @@ import {
 
 const BASE_Z_INDEX = 10;
 
-function getHighestZIndex(windows: Partial<Record<DesktopAppId, DesktopWindowState>>): number {
+function createWindowIdGenerator() {
+  let sequence = 0;
+  return (appId: DesktopAppId): WindowId => {
+    sequence += 1;
+    return `win-${appId}-${sequence}`;
+  };
+}
+
+function getHighestZIndex(windows: Record<WindowId, DesktopWindowState>): number {
   let maxZ = BASE_Z_INDEX - 1;
   for (const win of Object.values(windows)) {
-    if (win && win.zIndex > maxZ) {
+    if (win.zIndex > maxZ) {
       maxZ = win.zIndex;
     }
   }
   return maxZ;
 }
 
-function findTopmostVisibleAppId(
-  windows: Partial<Record<DesktopAppId, DesktopWindowState>>,
-): DesktopAppId | null {
+function findWindowByAppId(
+  windows: Record<WindowId, DesktopWindowState>,
+  appId: DesktopAppId,
+): DesktopWindowState | undefined {
+  for (const win of Object.values(windows)) {
+    if (win.appId === appId) {
+      return win;
+    }
+  }
+  return undefined;
+}
+
+function findTopmostVisibleWindowId(
+  windows: Record<WindowId, DesktopWindowState>,
+): WindowId | null {
   let topWin: DesktopWindowState | null = null;
   for (const win of Object.values(windows)) {
-    if (win && !win.isMinimized) {
+    if (win.state !== 'minimized') {
       if (!topWin || win.zIndex > topWin.zIndex) {
         topWin = win;
       }
     }
   }
-  return topWin ? topWin.appId : null;
+  return topWin ? topWin.windowId : null;
 }
 
-function createInitialState(): {
-  openAppIds: DesktopAppId[];
-  activeAppId: DesktopAppId | null;
-  windows: Partial<Record<DesktopAppId, DesktopWindowState>>;
-} {
-  const initialApp = getDesktopAppMeta('system-status');
+function restoreMinimizedWindowState(
+  existing: DesktopWindowState,
+  workspaceSize: WindowSize | null,
+  nextZ: number,
+): DesktopWindowState {
+  const app = getDesktopAppMeta(existing.appId);
+  const targetState = existing.restoreState === 'maximized' ? 'maximized' : 'normal';
+
+  if (targetState === 'maximized') {
+    const clampedRestoreGeometry = existing.restoreGeometry
+      ? clampWindowBounds(existing.restoreGeometry, workspaceSize, app.minSize)
+      : clampWindowBounds(existing.bounds, workspaceSize, app.minSize);
+
+    const maximizedBounds =
+      workspaceSize && workspaceSize.width > 0 && workspaceSize.height > 0
+        ? {
+            x: 0,
+            y: 0,
+            width: workspaceSize.width,
+            height: workspaceSize.height,
+          }
+        : existing.bounds;
+
+    return {
+      ...existing,
+      state: 'maximized',
+      restoreState: undefined,
+      restoreGeometry: clampedRestoreGeometry,
+      zIndex: nextZ,
+      bounds: maximizedBounds,
+    };
+  }
+
   return {
-    openAppIds: ['system-status'],
-    activeAppId: 'system-status',
-    windows: {
-      'system-status': {
-        appId: 'system-status',
-        isMinimized: false,
-        isMaximized: false,
-        zIndex: BASE_Z_INDEX,
-        bounds: computeInitialWindowBounds(initialApp, 0, null),
-      },
-    },
+    ...existing,
+    state: 'normal',
+    restoreState: undefined,
+    restoreGeometry: undefined,
+    zIndex: nextZ,
+    bounds: clampWindowBounds(existing.bounds, workspaceSize, app.minSize),
   };
 }
 
 export interface DesktopState {
-  openAppIds: DesktopAppId[];
-  activeAppId: DesktopAppId | null;
-  windows: Partial<Record<DesktopAppId, DesktopWindowState>>;
+  windowOrder: WindowId[];
+  activeWindowId: WindowId | null;
+  windows: Record<WindowId, DesktopWindowState>;
   workspaceSize: WindowSize | null;
   theme: ThemeMode;
 
-  openApp: (id: DesktopAppId) => void;
-  closeApp: (id: DesktopAppId) => void;
-  focusWindow: (id: DesktopAppId) => void;
-  minimizeWindow: (id: DesktopAppId) => void;
-  restoreWindow: (id: DesktopAppId) => void;
-  maximizeWindow: (id: DesktopAppId) => void;
-  toggleMaximizeWindow: (id: DesktopAppId) => void;
-  moveWindow: (id: DesktopAppId, x: number, y: number) => void;
-  resizeWindow: (id: DesktopAppId, bounds: WindowBounds) => void;
+  openApp: (appId: DesktopAppId) => void;
+  closeWindow: (windowId: WindowId) => void;
+  closeApp: (appId: DesktopAppId) => void;
+  focusWindow: (windowId: WindowId) => void;
+  minimizeWindow: (windowId: WindowId) => void;
+  restoreWindow: (windowId: WindowId) => void;
+  maximizeWindow: (windowId: WindowId) => void;
+  toggleMaximizeWindow: (windowId: WindowId) => void;
+  moveWindow: (windowId: WindowId, x: number, y: number) => void;
+  resizeWindow: (windowId: WindowId, bounds: WindowBounds) => void;
   minimizeAllWindows: () => void;
-  toggleDockApp: (id: DesktopAppId) => void;
-  setActiveApp: (id: DesktopAppId | null) => void;
+  toggleDockApp: (appId: DesktopAppId) => void;
   setWorkspaceSize: (size: WindowSize) => void;
   setTheme: (theme: ThemeMode) => void;
   resetThemeToSystem: () => void;
 }
 
-const initialDesktop = createInitialState();
+export function selectWindowByAppId(
+  state: Pick<DesktopState, 'windows'>,
+  appId: DesktopAppId,
+): DesktopWindowState | undefined {
+  return findWindowByAppId(state.windows, appId);
+}
 
-export const useDesktopStore = create<DesktopState>()((set, get) => ({
-  openAppIds: initialDesktop.openAppIds,
-  activeAppId: initialDesktop.activeAppId,
-  windows: initialDesktop.windows,
-  workspaceSize: null,
-  theme: resolveInitialTheme(),
+export function selectActiveAppId(
+  state: Pick<DesktopState, 'windows' | 'activeWindowId'>,
+): DesktopAppId | null {
+  if (!state.activeWindowId) {
+    return null;
+  }
+  const activeWin = state.windows[state.activeWindowId];
+  if (!activeWin || activeWin.state === 'minimized') {
+    return null;
+  }
+  return activeWin.appId;
+}
 
-  openApp: (id) =>
-    set((state) => {
-      const existing = state.windows[id];
-      const nextZ = getHighestZIndex(state.windows) + 1;
+export function createDesktopStore(initialTheme: ThemeMode = resolveInitialTheme()) {
+  const generateWindowId = createWindowIdGenerator();
+  const initialApp = getDesktopAppMeta('system-status');
+  const initialWindowId = generateWindowId('system-status');
 
-      if (existing) {
-        return {
-          activeAppId: id,
-          windows: {
-            ...state.windows,
-            [id]: {
-              ...existing,
-              isMinimized: false,
-              zIndex: nextZ,
-            },
-          },
-        };
-      }
+  const initialWindows: Record<WindowId, DesktopWindowState> = {
+    [initialWindowId]: {
+      windowId: initialWindowId,
+      appId: 'system-status',
+      state: 'normal',
+      zIndex: BASE_Z_INDEX,
+      bounds: computeInitialWindowBounds(initialApp, 0, null),
+    },
+  };
 
-      const app = getDesktopAppMeta(id);
-      const bounds = computeInitialWindowBounds(
-        app,
-        state.openAppIds.length,
-        state.workspaceSize,
-      );
+  return create<DesktopState>()((set, get) => ({
+    windowOrder: [initialWindowId],
+    activeWindowId: initialWindowId,
+    windows: initialWindows,
+    workspaceSize: null,
+    theme: initialTheme,
 
-      return {
-        openAppIds: [...state.openAppIds, id],
-        activeAppId: id,
-        windows: {
-          ...state.windows,
-          [id]: {
-            appId: id,
-            isMinimized: false,
-            isMaximized: false,
-            zIndex: nextZ,
-            bounds,
-          },
-        },
-      };
-    }),
+    openApp: (appId) =>
+      set((state) => {
+        const existing = findWindowByAppId(state.windows, appId);
+        const highestZ = getHighestZIndex(state.windows);
 
-  closeApp: (id) =>
-    set((state) => {
-      if (!state.windows[id]) {
-        return state;
-      }
-
-      const nextWindows = { ...state.windows };
-      delete nextWindows[id];
-      const openAppIds = state.openAppIds.filter((openId) => openId !== id);
-      const activeAppId =
-        state.activeAppId === id
-          ? findTopmostVisibleAppId(nextWindows)
-          : state.activeAppId;
-
-      return {
-        openAppIds,
-        activeAppId,
-        windows: nextWindows,
-      };
-    }),
-
-  focusWindow: (id) =>
-    set((state) => {
-      const existing = state.windows[id];
-      if (!existing) {
-        return state;
-      }
-
-      const highestZ = getHighestZIndex(state.windows);
-      const alreadyOnTop = state.activeAppId === id && !existing.isMinimized && existing.zIndex === highestZ;
-      if (alreadyOnTop) {
-        return state;
-      }
-
-      return {
-        activeAppId: id,
-        windows: {
-          ...state.windows,
-          [id]: {
-            ...existing,
-            isMinimized: false,
-            zIndex: existing.zIndex === highestZ ? highestZ : highestZ + 1,
-          },
-        },
-      };
-    }),
-
-  minimizeWindow: (id) =>
-    set((state) => {
-      const existing = state.windows[id];
-      if (!existing || existing.isMinimized) {
-        return state;
-      }
-
-      const nextWindows: Partial<Record<DesktopAppId, DesktopWindowState>> = {
-        ...state.windows,
-        [id]: {
-          ...existing,
-          isMinimized: true,
-        },
-      };
-
-      const activeAppId =
-        state.activeAppId === id
-          ? findTopmostVisibleAppId(nextWindows)
-          : state.activeAppId;
-
-      return {
-        activeAppId,
-        windows: nextWindows,
-      };
-    }),
-
-  restoreWindow: (id) =>
-    set((state) => {
-      const existing = state.windows[id];
-      if (!existing) {
-        return state;
-      }
-
-      const nextZ = getHighestZIndex(state.windows) + 1;
-      const app = getDesktopAppMeta(id);
-      const clampedBounds = clampWindowBounds(
-        existing.bounds,
-        state.workspaceSize,
-        app.minSize,
-      );
-
-      if (existing.isMinimized) {
-        return {
-          activeAppId: id,
-          windows: {
-            ...state.windows,
-            [id]: {
-              ...existing,
-              isMinimized: false,
-              zIndex: nextZ,
-              bounds: clampedBounds,
-            },
-          },
-        };
-      }
-
-      return {
-        activeAppId: id,
-        windows: {
-          ...state.windows,
-          [id]: {
-            ...existing,
-            isMaximized: false,
-            zIndex: nextZ,
-            bounds: clampedBounds,
-          },
-        },
-      };
-    }),
-
-  maximizeWindow: (id) =>
-    set((state) => {
-      const existing = state.windows[id];
-      if (!existing) {
-        return state;
-      }
-
-      const nextZ = getHighestZIndex(state.windows) + 1;
-
-      return {
-        activeAppId: id,
-        windows: {
-          ...state.windows,
-          [id]: {
-            ...existing,
-            isMinimized: false,
-            isMaximized: true,
-            zIndex: nextZ,
-          },
-        },
-      };
-    }),
-
-  toggleMaximizeWindow: (id) => {
-    const existing = get().windows[id];
-    if (!existing) {
-      return;
-    }
-    if (existing.isMaximized) {
-      get().restoreWindow(id);
-    } else {
-      get().maximizeWindow(id);
-    }
-  },
-
-  moveWindow: (id, x, y) =>
-    set((state) => {
-      const existing = state.windows[id];
-      if (!existing || existing.isMaximized || existing.isMinimized) {
-        return state;
-      }
-
-      const clampedPos = clampWindowPosition(
-        x,
-        y,
-        { width: existing.bounds.width, height: existing.bounds.height },
-        state.workspaceSize,
-      );
-
-      if (clampedPos.x === existing.bounds.x && clampedPos.y === existing.bounds.y) {
-        return state;
-      }
-
-      return {
-        windows: {
-          ...state.windows,
-          [id]: {
-            ...existing,
-            bounds: {
-              ...existing.bounds,
-              x: clampedPos.x,
-              y: clampedPos.y,
-            },
-          },
-        },
-      };
-    }),
-
-  resizeWindow: (id, bounds) =>
-    set((state) => {
-      const existing = state.windows[id];
-      if (!existing || existing.isMaximized || existing.isMinimized) {
-        return state;
-      }
-
-      const app = getDesktopAppMeta(id);
-      const nextBounds = clampWindowBounds(bounds, state.workspaceSize, app.minSize);
-
-      return {
-        windows: {
-          ...state.windows,
-          [id]: {
-            ...existing,
-            bounds: nextBounds,
-          },
-        },
-      };
-    }),
-
-  minimizeAllWindows: () =>
-    set((state) => {
-      const nextWindows: Partial<Record<DesktopAppId, DesktopWindowState>> = {};
-      let changed = false;
-
-      for (const appId of state.openAppIds) {
-        const win = state.windows[appId];
-        if (win) {
-          if (!win.isMinimized) {
-            changed = true;
+        if (existing) {
+          if (existing.state === 'minimized') {
+            return {
+              activeWindowId: existing.windowId,
+              windows: {
+                ...state.windows,
+                [existing.windowId]: restoreMinimizedWindowState(
+                  existing,
+                  state.workspaceSize,
+                  highestZ + 1,
+                ),
+              },
+            };
           }
-          nextWindows[appId] = {
-            ...win,
-            isMinimized: true,
+
+          const alreadyOnTop =
+            state.activeWindowId === existing.windowId && existing.zIndex === highestZ;
+          if (alreadyOnTop) {
+            return state;
+          }
+
+          return {
+            activeWindowId: existing.windowId,
+            windows: {
+              ...state.windows,
+              [existing.windowId]: {
+                ...existing,
+                zIndex: existing.zIndex === highestZ ? highestZ : highestZ + 1,
+              },
+            },
           };
         }
-      }
 
-      if (!changed && state.activeAppId === null) {
-        return state;
-      }
-
-      return {
-        activeAppId: null,
-        windows: nextWindows,
-      };
-    }),
-
-  toggleDockApp: (id) => {
-    const state = get();
-    const existing = state.windows[id];
-    if (!existing) {
-      state.openApp(id);
-      return;
-    }
-    if (existing.isMinimized) {
-      state.restoreWindow(id);
-      return;
-    }
-    if (state.activeAppId === id) {
-      state.minimizeWindow(id);
-      return;
-    }
-    state.focusWindow(id);
-  },
-
-  setActiveApp: (id) => {
-    if (id === null) {
-      get().minimizeAllWindows();
-      return;
-    }
-    get().openApp(id);
-  },
-
-  setWorkspaceSize: (size) =>
-    set((state) => {
-      if (
-        state.workspaceSize &&
-        state.workspaceSize.width === size.width &&
-        state.workspaceSize.height === size.height
-      ) {
-        return state;
-      }
-
-      const nextWindows: Partial<Record<DesktopAppId, DesktopWindowState>> = {};
-      for (const appId of state.openAppIds) {
-        const win = state.windows[appId];
-        if (!win) {
-          continue;
-        }
         const app = getDesktopAppMeta(appId);
-        nextWindows[appId] = {
-          ...win,
-          bounds: clampWindowBounds(win.bounds, size, app.minSize),
+        const windowId = generateWindowId(appId);
+        const bounds = computeInitialWindowBounds(
+          app,
+          state.windowOrder.length,
+          state.workspaceSize,
+        );
+
+        return {
+          windowOrder: [...state.windowOrder, windowId],
+          activeWindowId: windowId,
+          windows: {
+            ...state.windows,
+            [windowId]: {
+              windowId,
+              appId,
+              state: 'normal',
+              zIndex: highestZ + 1,
+              bounds,
+            },
+          },
         };
+      }),
+
+    closeWindow: (windowId) =>
+      set((state) => {
+        if (!state.windows[windowId]) {
+          return state;
+        }
+
+        const nextWindows = { ...state.windows };
+        delete nextWindows[windowId];
+        const windowOrder = state.windowOrder.filter((id) => id !== windowId);
+        const activeWindowId =
+          state.activeWindowId === windowId
+            ? findTopmostVisibleWindowId(nextWindows)
+            : state.activeWindowId;
+
+        return {
+          windowOrder,
+          activeWindowId,
+          windows: nextWindows,
+        };
+      }),
+
+    closeApp: (appId) => {
+      const existing = findWindowByAppId(get().windows, appId);
+      if (existing) {
+        get().closeWindow(existing.windowId);
       }
+    },
 
-      return {
-        workspaceSize: size,
-        windows: nextWindows,
-      };
-    }),
+    focusWindow: (windowId) =>
+      set((state) => {
+        const existing = state.windows[windowId];
+        if (!existing) {
+          return state;
+        }
 
-  setTheme: (theme) => {
-    applyThemeToDocument(theme);
-    set({ theme });
-  },
+        const highestZ = getHighestZIndex(state.windows);
 
-  resetThemeToSystem: () => {
-    const theme = resetThemeToSystemPreference();
-    set({ theme });
-  },
-}));
+        if (existing.state === 'minimized') {
+          return {
+            activeWindowId: windowId,
+            windows: {
+              ...state.windows,
+              [windowId]: restoreMinimizedWindowState(
+                existing,
+                state.workspaceSize,
+                highestZ + 1,
+              ),
+            },
+          };
+        }
+
+        const alreadyOnTop = state.activeWindowId === windowId && existing.zIndex === highestZ;
+        if (alreadyOnTop) {
+          return state;
+        }
+
+        return {
+          activeWindowId: windowId,
+          windows: {
+            ...state.windows,
+            [windowId]: {
+              ...existing,
+              zIndex: existing.zIndex === highestZ ? highestZ : highestZ + 1,
+            },
+          },
+        };
+      }),
+
+    minimizeWindow: (windowId) =>
+      set((state) => {
+        const existing = state.windows[windowId];
+        if (!existing || existing.state === 'minimized') {
+          return state;
+        }
+
+        const nextWindows: Record<WindowId, DesktopWindowState> = {
+          ...state.windows,
+          [windowId]: {
+            ...existing,
+            state: 'minimized',
+            restoreState: existing.state === 'maximized' ? 'maximized' : 'normal',
+          },
+        };
+
+        const activeWindowId =
+          state.activeWindowId === windowId
+            ? findTopmostVisibleWindowId(nextWindows)
+            : state.activeWindowId;
+
+        return {
+          activeWindowId,
+          windows: nextWindows,
+        };
+      }),
+
+    restoreWindow: (windowId) =>
+      set((state) => {
+        const existing = state.windows[windowId];
+        if (!existing) {
+          return state;
+        }
+
+        const nextZ = getHighestZIndex(state.windows) + 1;
+        const app = getDesktopAppMeta(existing.appId);
+
+        if (existing.state === 'minimized') {
+          return {
+            activeWindowId: windowId,
+            windows: {
+              ...state.windows,
+              [windowId]: restoreMinimizedWindowState(existing, state.workspaceSize, nextZ),
+            },
+          };
+        }
+
+        if (existing.state === 'maximized') {
+          const targetBounds = existing.restoreGeometry ?? existing.bounds;
+          return {
+            activeWindowId: windowId,
+            windows: {
+              ...state.windows,
+              [windowId]: {
+                ...existing,
+                state: 'normal',
+                restoreState: undefined,
+                restoreGeometry: undefined,
+                zIndex: nextZ,
+                bounds: clampWindowBounds(targetBounds, state.workspaceSize, app.minSize),
+              },
+            },
+          };
+        }
+
+        return {
+          activeWindowId: windowId,
+          windows: {
+            ...state.windows,
+            [windowId]: {
+              ...existing,
+              zIndex: nextZ,
+              bounds: clampWindowBounds(existing.bounds, state.workspaceSize, app.minSize),
+            },
+          },
+        };
+      }),
+
+    maximizeWindow: (windowId) =>
+      set((state) => {
+        const existing = state.windows[windowId];
+        if (!existing) {
+          return state;
+        }
+
+        const highestZ = getHighestZIndex(state.windows);
+        if (existing.state === 'maximized') {
+          if (state.activeWindowId === windowId && existing.zIndex === highestZ) {
+            return state;
+          }
+          return {
+            activeWindowId: windowId,
+            windows: {
+              ...state.windows,
+              [windowId]: {
+                ...existing,
+                zIndex: existing.zIndex === highestZ ? highestZ : highestZ + 1,
+              },
+            },
+          };
+        }
+
+        const app = getDesktopAppMeta(existing.appId);
+        const savedRestoreGeometry =
+          existing.state === 'minimized' && existing.restoreGeometry
+            ? clampWindowBounds(existing.restoreGeometry, state.workspaceSize, app.minSize)
+            : { ...existing.bounds };
+
+        const maximizedBounds =
+          state.workspaceSize &&
+          state.workspaceSize.width > 0 &&
+          state.workspaceSize.height > 0
+            ? {
+                x: 0,
+                y: 0,
+                width: state.workspaceSize.width,
+                height: state.workspaceSize.height,
+              }
+            : existing.bounds;
+
+        return {
+          activeWindowId: windowId,
+          windows: {
+            ...state.windows,
+            [windowId]: {
+              ...existing,
+              state: 'maximized',
+              restoreState: undefined,
+              restoreGeometry: savedRestoreGeometry,
+              zIndex: highestZ + 1,
+              bounds: maximizedBounds,
+            },
+          },
+        };
+      }),
+
+    toggleMaximizeWindow: (windowId) => {
+      const existing = get().windows[windowId];
+      if (!existing) {
+        return;
+      }
+      if (existing.state === 'maximized') {
+        get().restoreWindow(windowId);
+      } else {
+        get().maximizeWindow(windowId);
+      }
+    },
+
+    moveWindow: (windowId, x, y) =>
+      set((state) => {
+        const existing = state.windows[windowId];
+        if (!existing || existing.state !== 'normal') {
+          return state;
+        }
+
+        const clampedPos = clampWindowPosition(
+          x,
+          y,
+          { width: existing.bounds.width, height: existing.bounds.height },
+          state.workspaceSize,
+        );
+
+        if (clampedPos.x === existing.bounds.x && clampedPos.y === existing.bounds.y) {
+          return state;
+        }
+
+        return {
+          windows: {
+            ...state.windows,
+            [windowId]: {
+              ...existing,
+              bounds: {
+                ...existing.bounds,
+                x: clampedPos.x,
+                y: clampedPos.y,
+              },
+            },
+          },
+        };
+      }),
+
+    resizeWindow: (windowId, bounds) =>
+      set((state) => {
+        const existing = state.windows[windowId];
+        if (!existing || existing.state !== 'normal') {
+          return state;
+        }
+
+        const app = getDesktopAppMeta(existing.appId);
+        const nextBounds = clampWindowBounds(bounds, state.workspaceSize, app.minSize);
+
+        return {
+          windows: {
+            ...state.windows,
+            [windowId]: {
+              ...existing,
+              bounds: nextBounds,
+            },
+          },
+        };
+      }),
+
+    minimizeAllWindows: () =>
+      set((state) => {
+        const nextWindows: Record<WindowId, DesktopWindowState> = {};
+        let changed = false;
+
+        for (const windowId of state.windowOrder) {
+          const win = state.windows[windowId];
+          if (!win) {
+            continue;
+          }
+          if (win.state !== 'minimized') {
+            changed = true;
+            nextWindows[windowId] = {
+              ...win,
+              state: 'minimized',
+              restoreState: win.state === 'maximized' ? 'maximized' : 'normal',
+            };
+          } else {
+            nextWindows[windowId] = win;
+          }
+        }
+
+        if (!changed && state.activeWindowId === null) {
+          return state;
+        }
+
+        return {
+          activeWindowId: null,
+          windows: nextWindows,
+        };
+      }),
+
+    toggleDockApp: (appId) => {
+      const state = get();
+      const existing = findWindowByAppId(state.windows, appId);
+      if (!existing) {
+        state.openApp(appId);
+        return;
+      }
+      if (existing.state === 'minimized') {
+        state.restoreWindow(existing.windowId);
+        return;
+      }
+      if (state.activeWindowId === existing.windowId) {
+        state.minimizeWindow(existing.windowId);
+        return;
+      }
+      state.focusWindow(existing.windowId);
+    },
+
+    setWorkspaceSize: (size) =>
+      set((state) => {
+        if (
+          state.workspaceSize &&
+          state.workspaceSize.width === size.width &&
+          state.workspaceSize.height === size.height
+        ) {
+          return state;
+        }
+
+        const nextWindows: Record<WindowId, DesktopWindowState> = {};
+        for (const windowId of state.windowOrder) {
+          const win = state.windows[windowId];
+          if (!win) {
+            continue;
+          }
+          const app = getDesktopAppMeta(win.appId);
+          const isEffectivelyMaximized =
+            win.state === 'maximized' ||
+            (win.state === 'minimized' && win.restoreState === 'maximized');
+
+          if (isEffectivelyMaximized) {
+            nextWindows[windowId] = {
+              ...win,
+              bounds:
+                size.width > 0 && size.height > 0
+                  ? { x: 0, y: 0, width: size.width, height: size.height }
+                  : win.bounds,
+              restoreGeometry: win.restoreGeometry
+                ? clampWindowBounds(win.restoreGeometry, size, app.minSize)
+                : undefined,
+            };
+          } else {
+            nextWindows[windowId] = {
+              ...win,
+              bounds: clampWindowBounds(win.bounds, size, app.minSize),
+            };
+          }
+        }
+
+        return {
+          workspaceSize: size,
+          windows: nextWindows,
+        };
+      }),
+
+    setTheme: (theme) => {
+      applyThemeToDocument(theme);
+      set({ theme });
+    },
+
+    resetThemeToSystem: () => {
+      const theme = resetThemeToSystemPreference();
+      set({ theme });
+    },
+  }));
+}
+
+export const useDesktopStore = createDesktopStore();

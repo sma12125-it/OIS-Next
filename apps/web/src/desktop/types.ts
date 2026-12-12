@@ -37,10 +37,16 @@ export interface DesktopAppDefinition extends DesktopAppMetadata {
   component: ComponentType;
 }
 
+export type WindowId = string;
+
+export type WindowPresentationState = 'normal' | 'minimized' | 'maximized';
+
 export interface DesktopWindowState {
+  windowId: WindowId;
   appId: DesktopAppId;
-  isMinimized: boolean;
-  isMaximized: boolean;
+  state: WindowPresentationState;
+  restoreState?: Exclude<WindowPresentationState, 'minimized'>;
+  restoreGeometry?: WindowBounds | null;
   zIndex: number;
   bounds: WindowBounds;
 }

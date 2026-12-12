@@ -1,12 +1,12 @@
 import { LayoutGrid } from 'lucide-react';
 import { ThemeSwitch, type ThemeMode } from '@ois/ui';
 import { getDesktopApp } from '../registry.ts';
-import type { DesktopAppId, DesktopWindowState } from '../types.ts';
+import type { DesktopAppId, DesktopWindowState, WindowId } from '../types.ts';
 
 export interface DesktopTopBarProps {
-  activeAppId: DesktopAppId | null;
-  openAppIds: DesktopAppId[];
-  windows: Partial<Record<DesktopAppId, DesktopWindowState>>;
+  activeWindowId: WindowId | null;
+  windowOrder: WindowId[];
+  windows: Record<WindowId, DesktopWindowState>;
   theme: ThemeMode;
   onChangeTheme: (theme: ThemeMode) => void;
   onShowDesktop: () => void;
@@ -14,22 +14,35 @@ export interface DesktopTopBarProps {
 }
 
 export function DesktopTopBar({
-  activeAppId,
-  openAppIds,
+  activeWindowId,
+  windowOrder,
   windows,
   theme,
   onChangeTheme,
   onShowDesktop,
   onSelectApp,
 }: DesktopTopBarProps) {
-  const activeApp = activeAppId ? getDesktopApp(activeAppId) : null;
-  const hasVisibleWindow = openAppIds.some((id) => {
-    const win = windows[id];
-    return Boolean(win && !win.isMinimized);
+  const activeWindow = activeWindowId ? windows[activeWindowId] : undefined;
+  const activeApp =
+    activeWindow && activeWindow.state !== 'minimized'
+      ? getDesktopApp(activeWindow.appId)
+      : null;
+
+  const hasVisibleWindow = windowOrder.some((windowId) => {
+    const win = windows[windowId];
+    return Boolean(win && win.state !== 'minimized');
   });
-  const resumableAppId =
-    !hasVisibleWindow && openAppIds.length > 0 ? openAppIds[openAppIds.length - 1] : null;
-  const resumableApp = resumableAppId ? getDesktopApp(resumableAppId) : null;
+
+  let resumableWindow: DesktopWindowState | null = null;
+  if (!hasVisibleWindow && windowOrder.length > 0) {
+    for (const windowId of windowOrder) {
+      const win = windows[windowId];
+      if (win && (!resumableWindow || win.zIndex > resumableWindow.zIndex)) {
+        resumableWindow = win;
+      }
+    }
+  }
+  const resumableApp = resumableWindow ? getDesktopApp(resumableWindow.appId) : null;
 
   return (
     <header className="shrink-0 border-b border-ois-border bg-ois-surface">

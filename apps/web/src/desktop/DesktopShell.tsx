@@ -6,6 +6,7 @@ import { DesktopShortcuts } from './components/DesktopShortcuts.tsx';
 import { DesktopTopBar } from './components/DesktopTopBar.tsx';
 import { DESKTOP_APPS, getDesktopApp } from './registry.ts';
 import { useDesktopStore } from './store.ts';
+import type { DesktopWindowState } from './types.ts';
 
 function useDesktopViewport(): boolean {
   const [isDesktop, setIsDesktop] = useState<boolean>(() => {
@@ -32,14 +33,14 @@ function useDesktopViewport(): boolean {
 }
 
 export function DesktopShell() {
-  const openAppIds = useDesktopStore((state) => state.openAppIds);
-  const activeAppId = useDesktopStore((state) => state.activeAppId);
+  const windowOrder = useDesktopStore((state) => state.windowOrder);
+  const activeWindowId = useDesktopStore((state) => state.activeWindowId);
   const windows = useDesktopStore((state) => state.windows);
   const workspaceSize = useDesktopStore((state) => state.workspaceSize);
   const theme = useDesktopStore((state) => state.theme);
 
   const openApp = useDesktopStore((state) => state.openApp);
-  const closeApp = useDesktopStore((state) => state.closeApp);
+  const closeWindow = useDesktopStore((state) => state.closeWindow);
   const focusWindow = useDesktopStore((state) => state.focusWindow);
   const minimizeWindow = useDesktopStore((state) => state.minimizeWindow);
   const toggleMaximizeWindow = useDesktopStore((state) => state.toggleMaximizeWindow);
@@ -89,19 +90,22 @@ export function DesktopShell() {
     return () => observer.disconnect();
   }, [isDesktopViewport, setWorkspaceSize]);
 
-  const hasVisibleWindowOnDesktop = openAppIds.some((id) => {
-    const win = windows[id];
-    return Boolean(win && !win.isMinimized);
-  });
+  const openWindows: DesktopWindowState[] = windowOrder
+    .map((windowId) => windows[windowId])
+    .filter((win): win is DesktopWindowState => Boolean(win));
 
-  const activeWindow = activeAppId ? windows[activeAppId] : undefined;
-  const hasVisibleMobileApp = Boolean(activeWindow && !activeWindow.isMinimized);
+  const hasVisibleWindowOnDesktop = openWindows.some(
+    (win) => win.state !== 'minimized',
+  );
+
+  const activeWindow = activeWindowId ? windows[activeWindowId] : undefined;
+  const hasVisibleMobileApp = Boolean(activeWindow && activeWindow.state !== 'minimized');
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-ois-bg text-ois-text">
       <DesktopTopBar
-        activeAppId={activeAppId}
-        openAppIds={openAppIds}
+        activeWindowId={activeWindowId}
+        windowOrder={windowOrder}
         windows={windows}
         theme={theme}
         onChangeTheme={setTheme}
@@ -117,7 +121,7 @@ export function DesktopShell() {
           >
             <DesktopShortcuts
               windows={windows}
-              activeAppId={activeAppId}
+              activeWindowId={activeWindowId}
               onOpenApp={openApp}
               variant="rail"
             />
@@ -131,7 +135,7 @@ export function DesktopShell() {
               <div className="h-full overflow-y-auto p-4 md:hidden">
                 <DesktopShortcuts
                   windows={windows}
-                  activeAppId={activeAppId}
+                  activeWindowId={activeWindowId}
                   onOpenApp={openApp}
                   variant="launcher"
                 />
@@ -146,19 +150,19 @@ export function DesktopShell() {
                       OIS Web Desktop Environment
                     </h1>
                     <p className="text-sm leading-relaxed text-ois-text-muted">
-                      {openAppIds.length > 0
+                      {openWindows.length > 0
                         ? 'Minimized applications stay active in the dock. Select an application below to restore or open a workspace tool.'
                         : 'No applications are currently open. Launch an application from Shortcuts or the Dock below.'}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                    {(openAppIds.length > 0
-                      ? openAppIds.map((id) => getDesktopApp(id))
+                    {(openWindows.length > 0
+                      ? openWindows.map((win) => getDesktopApp(win.appId))
                       : DESKTOP_APPS
                     ).map((app) => {
                       const Icon = app.icon;
-                      const isOpen = openAppIds.includes(app.id);
+                      const isOpen = openWindows.some((win) => win.appId === app.id);
                       return (
                         <button
                           key={app.id}
@@ -176,27 +180,23 @@ export function DesktopShell() {
               </div>
             )}
 
-            {openAppIds.map((appId) => {
-              const app = getDesktopApp(appId);
-              const win = windows[appId];
-              if (!win) {
-                return null;
-              }
+            {openWindows.map((win) => {
+              const app = getDesktopApp(win.appId);
               const AppComponent = app.component;
               return (
                 <ApplicationWindowSurface
-                  key={app.id}
+                  key={win.windowId}
                   app={app}
                   windowState={win}
-                  isActive={activeAppId === app.id && !win.isMinimized}
+                  isActive={activeWindowId === win.windowId && win.state !== 'minimized'}
                   isDesktopViewport={isDesktopViewport}
                   workspaceSize={workspaceSize}
-                  onFocus={() => focusWindow(app.id)}
-                  onMinimize={() => minimizeWindow(app.id)}
-                  onToggleMaximize={() => toggleMaximizeWindow(app.id)}
-                  onClose={() => closeApp(app.id)}
-                  onMove={(x, y) => moveWindow(app.id, x, y)}
-                  onResize={(bounds) => resizeWindow(app.id, bounds)}
+                  onFocus={() => focusWindow(win.windowId)}
+                  onMinimize={() => minimizeWindow(win.windowId)}
+                  onToggleMaximize={() => toggleMaximizeWindow(win.windowId)}
+                  onClose={() => closeWindow(win.windowId)}
+                  onMove={(x, y) => moveWindow(win.windowId, x, y)}
+                  onResize={(bounds) => resizeWindow(win.windowId, bounds)}
                 >
                   <AppComponent />
                 </ApplicationWindowSurface>
@@ -208,7 +208,7 @@ export function DesktopShell() {
 
       <DesktopDock
         windows={windows}
-        activeAppId={activeAppId}
+        activeWindowId={activeWindowId}
         onSelectApp={toggleDockApp}
       />
     </div>
