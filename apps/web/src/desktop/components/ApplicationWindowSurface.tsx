@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   type MouseEvent as ReactMouseEvent,
@@ -30,6 +31,11 @@ export interface ApplicationWindowSurfaceProps {
   children: ReactNode;
 }
 
+interface ActivePointerSession {
+  pointerId: number;
+  cleanup: () => void;
+}
+
 const RESIZE_HANDLES: ReadonlyArray<{
   direction: ResizeDirection;
   className: string;
@@ -59,14 +65,7 @@ export function ApplicationWindowSurface({
   children,
 }: ApplicationWindowSurfaceProps) {
   const Icon = app.icon;
-  const cleanupListenersRef = useRef<(() => void) | null>(null);
-
-  useEffect(() => {
-    return () => {
-      cleanupListenersRef.current?.();
-      cleanupListenersRef.current = null;
-    };
-  }, []);
+  const activeSessionRef = useRef<ActivePointerSession | null>(null);
 
   const isVisibleOnCurrentViewport = isDesktopViewport
     ? !windowState.isMinimized
@@ -75,23 +74,97 @@ export function ApplicationWindowSurface({
   const canDragOrResize =
     isDesktopViewport && isVisibleOnCurrentViewport && !windowState.isMaximized;
 
-  const attachPointerSession = (
+  const endPointerSession = useCallback((expectedPointerId?: number) => {
+    const session = activeSessionRef.current;
+    if (!session) {
+      return;
+    }
+    if (expectedPointerId !== undefined && session.pointerId !== expectedPointerId) {
+      return;
+    }
+
+    activeSessionRef.current = null;
+    session.cleanup();
+  }, []);
+
+  useEffect(() => {
+    if (!canDragOrResize) {
+      endPointerSession();
+    }
+  }, [canDragOrResize, endPointerSession]);
+
+  useEffect(() => {
+    return () => {
+      endPointerSession();
+    };
+  }, [endPointerSession]);
+
+  const startPointerCaptureSession = (
+    element: HTMLDivElement,
+    pointerId: number,
     onPointerMove: (event: globalThis.PointerEvent) => void,
   ) => {
-    cleanupListenersRef.current?.();
+    endPointerSession();
 
-    const handlePointerUpOrCancel = () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', handlePointerUpOrCancel);
-      window.removeEventListener('pointercancel', handlePointerUpOrCancel);
-      cleanupListenersRef.current = null;
+    const handlePointerMove = (moveEvent: globalThis.PointerEvent) => {
+      if (
+        moveEvent.pointerId !== pointerId ||
+        activeSessionRef.current?.pointerId !== pointerId
+      ) {
+        return;
+      }
+      onPointerMove(moveEvent);
     };
 
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', handlePointerUpOrCancel);
-    window.addEventListener('pointercancel', handlePointerUpOrCancel);
+    const handlePointerEnd = (endEvent: globalThis.PointerEvent) => {
+      if (endEvent.pointerId !== pointerId) {
+        return;
+      }
+      endPointerSession(pointerId);
+    };
 
-    cleanupListenersRef.current = handlePointerUpOrCancel;
+    element.addEventListener('pointermove', handlePointerMove);
+    element.addEventListener('pointerup', handlePointerEnd);
+    element.addEventListener('pointercancel', handlePointerEnd);
+    element.addEventListener('lostpointercapture', handlePointerEnd);
+
+    let cleaned = false;
+    const cleanup = () => {
+      if (cleaned) {
+        return;
+      }
+      cleaned = true;
+
+      element.removeEventListener('pointermove', handlePointerMove);
+      element.removeEventListener('pointerup', handlePointerEnd);
+      element.removeEventListener('pointercancel', handlePointerEnd);
+      element.removeEventListener('lostpointercapture', handlePointerEnd);
+
+      try {
+        if (
+          typeof element.releasePointerCapture === 'function' &&
+          (typeof element.hasPointerCapture !== 'function' ||
+            element.hasPointerCapture(pointerId))
+        ) {
+          element.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore if capture was already released or element detached
+      }
+    };
+
+    activeSessionRef.current = {
+      pointerId,
+      cleanup,
+    };
+
+    try {
+      if (typeof element.setPointerCapture === 'function') {
+        element.setPointerCapture(pointerId);
+      }
+    } catch {
+      // Ignore if pointer cannot be captured (e.g. synthetic test dispatch)
+    }
   };
 
   const handleTitleBarPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -118,7 +191,7 @@ export function ApplicationWindowSurface({
     const startX = windowState.bounds.x;
     const startY = windowState.bounds.y;
 
-    attachPointerSession((moveEvent) => {
+    startPointerCaptureSession(event.currentTarget, event.pointerId, (moveEvent) => {
       const dx = moveEvent.clientX - startClientX;
       const dy = moveEvent.clientY - startClientY;
       onMove(startX + dx, startY + dy);
@@ -158,7 +231,7 @@ export function ApplicationWindowSurface({
     const startClientY = event.clientY;
     const startBounds: WindowBounds = { ...windowState.bounds };
 
-    attachPointerSession((moveEvent) => {
+    startPointerCaptureSession(event.currentTarget, event.pointerId, (moveEvent) => {
       const dx = moveEvent.clientX - startClientX;
       const dy = moveEvent.clientY - startClientY;
       const nextBounds = computeResizedWindowBounds(
@@ -256,7 +329,10 @@ export function ApplicationWindowSurface({
             <>
               <button
                 type="button"
-                onClick={onMinimize}
+                onClick={() => {
+                  endPointerSession();
+                  onMinimize();
+                }}
                 aria-label={`Minimize ${app.title}`}
                 title="Minimize"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-ois-border bg-ois-surface text-ois-text-secondary transition-colors hover:bg-ois-surface-hover hover:text-ois-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
@@ -266,7 +342,10 @@ export function ApplicationWindowSurface({
 
               <button
                 type="button"
-                onClick={onToggleMaximize}
+                onClick={() => {
+                  endPointerSession();
+                  onToggleMaximize();
+                }}
                 aria-label={windowState.isMaximized ? `Restore ${app.title}` : `Maximize ${app.title}`}
                 title={windowState.isMaximized ? 'Restore' : 'Maximize'}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-ois-border bg-ois-surface text-ois-text-secondary transition-colors hover:bg-ois-surface-hover hover:text-ois-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
@@ -282,7 +361,10 @@ export function ApplicationWindowSurface({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={() => {
+              endPointerSession();
+              onClose();
+            }}
             aria-label={`Close ${app.title}`}
             title="Close"
             className="inline-flex min-h-[36px] min-w-[36px] md:min-h-[32px] md:min-w-[32px] md:h-8 items-center justify-center gap-1.5 rounded-md border border-ois-border bg-ois-surface px-2.5 md:px-2 text-xs font-medium text-ois-text-secondary transition-colors hover:bg-ois-surface-hover hover:text-ois-text whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
