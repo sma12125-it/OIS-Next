@@ -94,7 +94,7 @@ export function SystemStatusApp() {
           className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-lg bg-ois-accent px-4 py-2 text-sm font-medium text-ois-accent-contrast transition-colors hover:bg-ois-accent-hover disabled:opacity-60 whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
         >
           <RefreshCw
-            className={`h-4 w-4 shrink-0 ${isLoading ? 'animate-spin' : ''}`}
+            className={`h-4 w-4 shrink-0 ${isLoading ? 'motion-safe:animate-spin' : ''}`}
             aria-hidden="true"
           />
           <span>{isLoading ? 'Checking…' : 'Check Readiness'}</span>

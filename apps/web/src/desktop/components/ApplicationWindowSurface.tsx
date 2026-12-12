@@ -258,7 +258,8 @@ export function ApplicationWindowSurface({
               {app.title}
             </h1>
             <span className="hidden sm:inline text-xs text-ois-text-muted whitespace-nowrap">
-              · {app.category}
+              <span aria-hidden="true">· </span>
+              {app.category}
             </span>
           </div>
         </div>
@@ -306,7 +307,7 @@ export function ApplicationWindowSurface({
             }}
             aria-label={`Close ${app.title}`}
             title="Close"
-            className="inline-flex min-h-[36px] min-w-[36px] md:min-h-[32px] md:min-w-[32px] md:h-8 items-center justify-center gap-1.5 rounded-md border border-ois-border bg-ois-surface px-2.5 md:px-2 text-xs font-medium text-ois-text-secondary transition-colors hover:bg-ois-surface-hover hover:text-ois-text whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
+            className="inline-flex min-h-[40px] min-w-[40px] md:min-h-[32px] md:min-w-[32px] md:h-8 items-center justify-center gap-1.5 rounded-md border border-ois-border bg-ois-surface px-3 md:px-2 text-xs font-medium text-ois-text-secondary transition-colors hover:bg-ois-surface-hover hover:text-ois-text whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
           >
             <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="md:hidden">Close</span>

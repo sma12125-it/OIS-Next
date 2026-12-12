@@ -1,9 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import * as React from 'react';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+
+(globalThis as { React?: typeof React }).React = React;
 import { getDesktopAppMeta } from './appMetadata.ts';
 import { ApplicationWindowSurface } from './components/ApplicationWindowSurface.tsx';
+import { DesktopDock } from './components/DesktopDock.tsx';
+import { DesktopShortcuts } from './components/DesktopShortcuts.tsx';
+import { DesktopTopBar } from './components/DesktopTopBar.tsx';
+import { DesktopShell } from './DesktopShell.tsx';
 import {
   createPointerCaptureController,
   isInteractiveTitleBarTarget,
@@ -469,5 +476,186 @@ describe('M1-002 ApplicationWindowSurface Viewport & Resize Handle Rendering', (
     assert.equal((mobileHtml.match(/data-resize-direction="/g) ?? []).length, 0);
     assert.ok(!mobileHtml.includes('left:24px'));
     assert.ok(mobileHtml.includes('h-full w-full'));
+  });
+});
+
+describe('M1-003 Desktop Workspace UX Integration & Accessibility', () => {
+  const noop = () => {};
+
+  it('14. renders consistent active, open, minimized, and closed states with ARIA parity in Dock and Shortcuts', () => {
+    const store = createDesktopStore('light');
+    const systemId = store.getState().windowOrder[0];
+
+    // System Status active, Settings closed
+    let state = store.getState();
+    const dockInitial = renderToStaticMarkup(
+      createElement(DesktopDock, {
+        windows: state.windows,
+        activeWindowId: state.activeWindowId,
+        onSelectApp: noop,
+      }),
+    );
+    assert.ok(dockInitial.includes('System Status</span><span class="sr-only"> (active)</span>'));
+    assert.ok(dockInitial.includes('Settings</span><span class="sr-only"> (closed)</span>'));
+    assert.ok(dockInitial.includes('aria-current="page"'));
+    assert.ok(dockInitial.includes('aria-pressed="true"'));
+
+    const shortcutsInitial = renderToStaticMarkup(
+      createElement(DesktopShortcuts, {
+        windows: state.windows,
+        activeWindowId: state.activeWindowId,
+        onOpenApp: noop,
+      }),
+    );
+    assert.ok(shortcutsInitial.includes('>Active<'));
+    assert.ok(shortcutsInitial.includes(' (closed)</span>'));
+
+    // Open Settings and minimize System Status -> Settings active, System Status minimized
+    store.getState().openApp('settings');
+    store.getState().minimizeWindow(systemId);
+    state = store.getState();
+
+    const dockMixed = renderToStaticMarkup(
+      createElement(DesktopDock, {
+        windows: state.windows,
+        activeWindowId: state.activeWindowId,
+        onSelectApp: noop,
+      }),
+    );
+    assert.ok(dockMixed.includes('System Status</span><span class="sr-only"> (minimized)</span>'));
+    assert.ok(dockMixed.includes('Settings</span><span class="sr-only"> (active)</span>'));
+
+    const shortcutsMixed = renderToStaticMarkup(
+      createElement(DesktopShortcuts, {
+        windows: state.windows,
+        activeWindowId: state.activeWindowId,
+        onOpenApp: noop,
+      }),
+    );
+    assert.ok(shortcutsMixed.includes('>Minimized<'));
+    assert.ok(shortcutsMixed.includes('>Active<'));
+  });
+
+  it('15. Dock supports narrow viewport horizontal scrolling and RTL-safe alignment without label compression', () => {
+    const store = createDesktopStore('light');
+    const state = store.getState();
+
+    const dockHtml = renderToStaticMarkup(
+      createElement(DesktopDock, {
+        windows: state.windows,
+        activeWindowId: state.activeWindowId,
+        onSelectApp: noop,
+      }),
+    );
+
+    assert.ok(dockHtml.includes('overflow-x-auto overscroll-x-contain'));
+    assert.ok(dockHtml.includes('w-max min-w-full'));
+    assert.ok(dockHtml.includes('whitespace-nowrap shrink-0'));
+    assert.ok(dockHtml.includes('inset-x-0 mx-auto'));
+    assert.ok(dockHtml.includes('aria-label="Application dock"'));
+  });
+
+  it('16. TopBar handles visible, all-minimized (narrow-safe Resume CTA), and empty states with RTL-safe grid', () => {
+    const store = createDesktopStore('light');
+
+    // Visible active window
+    let state = store.getState();
+    const activeTopBar = renderToStaticMarkup(
+      createElement(DesktopTopBar, {
+        activeWindowId: state.activeWindowId,
+        windowOrder: state.windowOrder,
+        windows: state.windows,
+        theme: state.theme,
+        onChangeTheme: noop,
+        onShowDesktop: noop,
+        onSelectApp: noop,
+      }),
+    );
+    assert.ok(activeTopBar.includes('md:grid md:grid-cols-[1fr_auto_1fr]'));
+    assert.ok(activeTopBar.includes('justify-self-start'));
+    assert.ok(activeTopBar.includes('justify-self-end'));
+    assert.ok(activeTopBar.includes('>System Status<'));
+    assert.ok(activeTopBar.includes('>Apps<'));
+    assert.ok(activeTopBar.includes('>Desktop<'));
+
+    // Minimize all -> Return to / Resume button + Desktop Workspace center label
+    store.getState().minimizeAllWindows();
+    state = store.getState();
+    const minimizedTopBar = renderToStaticMarkup(
+      createElement(DesktopTopBar, {
+        activeWindowId: state.activeWindowId,
+        windowOrder: state.windowOrder,
+        windows: state.windows,
+        theme: state.theme,
+        onChangeTheme: noop,
+        onShowDesktop: noop,
+        onSelectApp: noop,
+      }),
+    );
+    assert.ok(minimizedTopBar.includes('>Desktop Workspace<'));
+    assert.ok(minimizedTopBar.includes('aria-label="Return to System Status"'));
+    assert.ok(minimizedTopBar.includes('>Resume<'));
+    assert.ok(minimizedTopBar.includes('>Return to System Status<'));
+
+    // Close all -> Workspace Ready
+    store.getState().closeApp('system-status');
+    state = store.getState();
+    const emptyTopBar = renderToStaticMarkup(
+      createElement(DesktopTopBar, {
+        activeWindowId: state.activeWindowId,
+        windowOrder: state.windowOrder,
+        windows: state.windows,
+        theme: state.theme,
+        onChangeTheme: noop,
+        onShowDesktop: noop,
+        onSelectApp: noop,
+      }),
+    );
+    assert.ok(emptyTopBar.includes('>Workspace Ready<'));
+  });
+
+  it('17. Mobile switching and launcher return preserve background windows and DesktopShell renders both semantic landmarks', () => {
+    const store = createDesktopStore('light');
+    store.getState().setWorkspaceSize({ width: 1100, height: 760 });
+    const systemId = store.getState().windowOrder[0];
+
+    store.getState().maximizeWindow(systemId);
+    const savedRestore = { ...store.getState().windows[systemId].restoreGeometry! };
+
+    // Switch to Settings (mobile dock tap / launcher tap)
+    store.getState().toggleDockApp('settings');
+    const settingsId = selectWindowByAppId(store.getState(), 'settings')!.windowId;
+    assert.equal(store.getState().activeWindowId, settingsId);
+
+    // Return to mobile launcher via Show Desktop (minimizeAllWindows)
+    store.getState().minimizeAllWindows();
+    assert.equal(store.getState().activeWindowId, null);
+    assert.equal(store.getState().windows[systemId].state, 'minimized');
+    assert.equal(store.getState().windows[systemId].restoreState, 'maximized');
+    assert.deepEqual(store.getState().windows[systemId].restoreGeometry, savedRestore);
+
+    // Transition back to desktop viewport with narrower width -> state preserved and restoreGeometry clamped
+    store.getState().setWorkspaceSize({ width: 840, height: 640 });
+    store.getState().restoreWindow(systemId);
+    assert.equal(store.getState().windows[systemId].state, 'maximized');
+    assert.deepEqual(store.getState().windows[systemId].bounds, {
+      x: 0,
+      y: 0,
+      width: 840,
+      height: 640,
+    });
+    assert.ok(
+      store.getState().windows[systemId].restoreGeometry!.x +
+        store.getState().windows[systemId].restoreGeometry!.width <=
+        840,
+    );
+
+    const shellHtml = renderToStaticMarkup(createElement(DesktopShell));
+    assert.ok(shellHtml.includes('<header'));
+    assert.ok(shellHtml.includes('<main'));
+    assert.ok(shellHtml.includes('aria-label="Desktop shortcuts"'));
+    assert.ok(shellHtml.includes('<footer'));
+    assert.ok(shellHtml.includes('aria-label="Application dock"'));
+    assert.ok(shellHtml.includes('Runtime &amp; Database Readiness'));
   });
 });

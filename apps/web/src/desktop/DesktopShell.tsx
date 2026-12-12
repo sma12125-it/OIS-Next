@@ -117,7 +117,7 @@ export function DesktopShell() {
         <div className="mx-auto flex h-full max-w-7xl flex-col md:flex-row md:gap-6 md:p-6">
           <aside
             aria-label="Desktop shortcuts"
-            className="hidden md:block md:w-64 shrink-0 overflow-y-auto"
+            className="hidden md:block md:w-56 lg:w-64 shrink-0 overflow-y-auto"
           >
             <DesktopShortcuts
               windows={windows}
@@ -143,7 +143,7 @@ export function DesktopShell() {
             )}
 
             {!hasVisibleWindowOnDesktop && (
-              <div className="hidden md:flex h-full items-center justify-center rounded-lg border border-ois-border bg-ois-surface p-8">
+              <div className="hidden md:flex h-full items-center justify-center overflow-y-auto rounded-lg border border-ois-border bg-ois-surface p-8">
                 <div className="max-w-md space-y-4 text-center">
                   <div className="space-y-2">
                     <h1 className="text-xl font-semibold tracking-tight text-ois-text text-balance">
@@ -151,16 +151,13 @@ export function DesktopShell() {
                     </h1>
                     <p className="text-sm leading-relaxed text-ois-text-muted">
                       {openWindows.length > 0
-                        ? 'Minimized applications stay active in the dock. Select an application below to restore or open a workspace tool.'
+                        ? 'Minimized applications stay active in the dock. Restore a minimized window or open an application below.'
                         : 'No applications are currently open. Launch an application from Shortcuts or the Dock below.'}
                     </p>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                    {(openWindows.length > 0
-                      ? openWindows.map((win) => getDesktopApp(win.appId))
-                      : DESKTOP_APPS
-                    ).map((app) => {
+                    {DESKTOP_APPS.map((app) => {
                       const Icon = app.icon;
                       const isOpen = openWindows.some((win) => win.appId === app.id);
                       return (

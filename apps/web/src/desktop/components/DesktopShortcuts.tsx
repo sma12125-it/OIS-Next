@@ -81,7 +81,7 @@ export function DesktopShortcuts({
                     <span className="truncate text-sm font-semibold text-ois-text">
                       {app.title}
                     </span>
-                    {isOpen && (
+                    {isOpen ? (
                       <span
                         className={`shrink-0 text-xs font-medium ${
                           isActive ? 'text-ois-accent' : 'text-ois-text-muted'
@@ -89,6 +89,8 @@ export function DesktopShortcuts({
                       >
                         {isActive ? 'Active' : isMinimized ? 'Minimized' : 'Open'}
                       </span>
+                    ) : (
+                      <span className="sr-only"> (closed)</span>
                     )}
                   </div>
                   <p className="text-xs leading-relaxed text-ois-text-muted">
