@@ -4,7 +4,7 @@
 |---|---|
 | Milestone | M1 — Web Desktop Environment |
 | Task | M1-005 |
-| Status | Ready for Implementation |
+| Status | Executed — automated checks reported passing; browser acceptance blocked |
 | Repository | `sma12125-it/OIS-Next` |
 | Baseline | `b96157882616c6fd184bc7cfea1af8963c6de742` |
 | Dependencies | M1-001 and M1-002 accepted; M1-003 and M1-004 implementation present on main, acceptance pending |
@@ -135,3 +135,21 @@ Return:
 - Remaining blockers and the next recommended task.
 
 Do not claim M1 completion based only on tests, source inspection, or a successful build.
+
+
+## 8. Execution record (2026-12-13)
+
+Google AI Studio reported the following results from the current workspace:
+
+- npm --workspace=@ois/web test: 20/20 tests passed across 5 suites.
+- npm --workspace=@ois/config test: 3/3 tests passed.
+- npm run lint: exit 0, including root TypeScript and workspace typechecks.
+- npm run build: exit 0.
+- Root package.json: scripts.dev restored to tsx server.ts; the unintended postinstall script removed.
+- Documentation reconciled in the AI Studio workspace.
+
+Browser limitation: no Chromium, Chrome, or Playwright browser binary was available. Desktop/mobile, Dock and Top Bar interactions, LTR/RTL, light/dark, keyboard/accessibility, pointer interactions, and reduced-motion behavior were not verified in a live browser. M1-003 and M1-004 therefore remain pending acceptance, and the M1 release gate remains open.
+
+Repository follow-through: root package script correction has now also been committed directly to GitHub in commit 2bf66f563012b14435f03db341d1c8c0d6bb6565 (dependency versions and unrelated package configuration were preserved). The AI Studio workspace documentation changes have not been independently confirmed as synchronized; this is the GitHub-side execution record.
+
+Decision: M1-005 execution work recorded; M1 release gate Pending until browser acceptance is completed.
