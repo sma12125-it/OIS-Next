@@ -1,3 +1,5 @@
+import { useTranslation } from '../../i18n/index.ts';
+import { getLocalizedAppStrings } from '../appMetadata.ts';
 import { DESKTOP_APPS } from '../registry.ts';
 import type { DesktopAppId, DesktopWindowState, WindowId } from '../types.ts';
 
@@ -12,22 +14,24 @@ export function DesktopShortcuts({
   activeWindowId,
   onOpenApp,
 }: DesktopShortcutsProps) {
+  const { t } = useTranslation();
   const windowList = Object.values(windows);
 
   return (
-    <section aria-label="Applications" className="space-y-4">
+    <section aria-label={t('desktop.applicationsHeading')} className="space-y-4">
       <div className="space-y-1">
         <h2 className="text-lg font-semibold tracking-tight text-ois-text">
-          Applications
+          {t('desktop.applicationsHeading')}
         </h2>
         <p className="text-sm text-ois-text-muted">
-          Select an application to open it in the workspace.
+          {t('desktop.applicationsSubheading')}
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {DESKTOP_APPS.map((app) => {
           const Icon = app.icon;
+          const appStrings = getLocalizedAppStrings(app.id, t);
           const win = windowList.find((candidate) => candidate.appId === app.id);
           const isOpen = Boolean(win);
           const isMinimized = win?.state === 'minimized';
@@ -59,7 +63,7 @@ export function DesktopShortcuts({
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="truncate text-sm font-semibold text-ois-text">
-                      {app.title}
+                      {appStrings.title}
                     </span>
                     {isOpen ? (
                       <span
@@ -67,14 +71,18 @@ export function DesktopShortcuts({
                           isActive ? 'text-ois-accent' : 'text-ois-text-muted'
                         }`}
                       >
-                        {isActive ? 'Active' : isMinimized ? 'Minimized' : 'Open'}
+                        {isActive
+                          ? t('common.active')
+                          : isMinimized
+                            ? t('common.minimized')
+                            : t('common.open')}
                       </span>
                     ) : (
-                      <span className="sr-only"> (closed)</span>
+                      <span className="sr-only">{t('desktop.stateSuffixClosed')}</span>
                     )}
                   </div>
                   <p className="text-xs leading-relaxed text-ois-text-muted">
-                    {app.description}
+                    {appStrings.description}
                   </p>
                 </div>
               </div>

@@ -10,7 +10,7 @@
 | Architecture Style | Modular Monolith |
 | Deployment Model | Cloud / On-Premises / Hybrid |
 | Primary Product | OIS Web Environment |
-| Last Updated | 2026-12-11 |
+| Last Updated | 2026-12-13 |
 
 ---
 
@@ -332,6 +332,10 @@ Gemini may be used as an initial provider adapter, but it must not become a mand
 
 The architecture must allow local, remote, and cloud AI providers to be introduced or replaced without rewriting business modules.
 
+Runtime provider selection and encrypted provider credentials (for Gemini, Ollama, and OpenAI-compatible endpoints, alongside explicit development/testing `mock` mode) are managed in backend Settings storage and resolved dynamically by the AI Gateway without requiring server restarts. Selected live providers must never silently fall back to `mock` mode when credentials are missing or invalid.
+
+When configuring **Ollama** in Cloud, On-Premises, or Hybrid deployments, the configured Base URL resolves from the **backend application host**, not from the user's browser; remote deployments targeting a local Ollama instance must expose Ollama on a backend-reachable network address.
+
 Advanced capabilities such as failover, load balancing, caching, and provider health management are future extensions and must be introduced only when required.
 
 # 9. API Architecture
@@ -447,6 +451,7 @@ Initial security principles:
 - Persistent data access is controlled.
 - Production configuration must not use development credentials.
 - Auditability must be preserved for important operations.
+- Provider API keys stored via Settings are encrypted server-side using AES-256-GCM authenticated encryption (`OIS_ENCRYPTION_KEY`, `OIS_ENCRYPTION_KEY_ID`, and optional `OIS_ENCRYPTION_PREVIOUS_KEYS` for key rotation), bound with per-provider AAD context, and never returned in plaintext to frontend responses or logs. Saving API keys rejects missing or invalid encryption keys rather than downgrading to plaintext.
 
 Full authentication implementation is not part of M0.
 
@@ -549,7 +554,7 @@ Both light and dark themes must be supported.
 - Keyboard navigation must be supported.
 - Focus states must remain visible.
 - Reduced-motion preferences must be respected.
-- Persian and RTL support must be first-class.
+- Persian (`fa`, RTL) and English (`en`, LTR) localization are first-class across the Desktop Shell, Settings, System Status, Chief AI, and normalized error messages, driven by centralized translation dictionaries, persisted preference (`ois-next-locale`), CSS logical layout utilities, bidirectional icon mirroring, and `Vazirmatn` typography for Persian.
 - Desktop is the primary workspace experience.
 - Mobile must provide a responsive full-screen application experience.
 

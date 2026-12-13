@@ -1,6 +1,7 @@
 import { LayoutGrid, RotateCcw } from 'lucide-react';
 import { ThemeSwitch, type ThemeMode } from '@ois/ui';
-import { getDesktopApp } from '../registry.ts';
+import { useTranslation } from '../../i18n/index.ts';
+import { getLocalizedAppStrings } from '../appMetadata.ts';
 import type { DesktopAppId, DesktopWindowState, WindowId } from '../types.ts';
 
 export interface DesktopTopBarProps {
@@ -22,10 +23,12 @@ export function DesktopTopBar({
   onShowDesktop,
   onSelectApp,
 }: DesktopTopBarProps) {
+  const { locale, setLocale, t } = useTranslation();
+
   const activeWindow = activeWindowId ? windows[activeWindowId] : undefined;
-  const activeApp =
+  const activeAppStrings =
     activeWindow && activeWindow.state !== 'minimized'
-      ? getDesktopApp(activeWindow.appId)
+      ? getLocalizedAppStrings(activeWindow.appId, t)
       : null;
 
   const hasVisibleWindow = windowOrder.some((windowId) => {
@@ -42,7 +45,9 @@ export function DesktopTopBar({
       }
     }
   }
-  const resumableApp = resumableWindow ? getDesktopApp(resumableWindow.appId) : null;
+  const resumableAppStrings = resumableWindow
+    ? getLocalizedAppStrings(resumableWindow.appId, t)
+    : null;
 
   return (
     <header className="shrink-0 border-b border-ois-border bg-ois-surface">
@@ -51,16 +56,16 @@ export function DesktopTopBar({
           <button
             type="button"
             onClick={onShowDesktop}
-            title={hasVisibleWindow ? 'Show desktop' : undefined}
+            title={hasVisibleWindow ? t('desktop.showDesktop') : undefined}
             className="text-base font-semibold tracking-tight text-ois-text whitespace-nowrap shrink-0 rounded-md px-1 py-1 text-start transition-colors hover:text-ois-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
           >
-            OIS Next
+            {t('desktop.brand')}
           </button>
         </div>
 
         <div className="hidden md:flex min-w-0 max-w-xs items-center justify-center justify-self-center">
           <span className="truncate text-sm font-medium text-ois-text-secondary">
-            {activeApp ? activeApp.title : 'Desktop Workspace'}
+            {activeAppStrings ? activeAppStrings.title : t('desktop.workspaceTitle')}
           </span>
         </div>
 
@@ -69,32 +74,55 @@ export function DesktopTopBar({
             <button
               type="button"
               onClick={onShowDesktop}
-              title="Minimize all windows"
+              title={t('desktop.minimizeAll')}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-ois-border bg-ois-surface-subtle px-3 py-1.5 text-xs font-medium text-ois-text transition-colors hover:bg-ois-surface-hover whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
             >
               <LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="md:hidden">Apps</span>
-              <span className="hidden md:inline">Desktop</span>
+              <span className="md:hidden">{t('common.apps')}</span>
+              <span className="hidden md:inline">{t('common.desktop')}</span>
             </button>
-          ) : resumableApp ? (
+          ) : resumableWindow && resumableAppStrings ? (
             <button
               type="button"
-              onClick={() => onSelectApp(resumableApp.id)}
-              aria-label={`Return to ${resumableApp.title}`}
-              title={`Return to ${resumableApp.title}`}
+              onClick={() => onSelectApp(resumableWindow.appId)}
+              aria-label={t('desktop.returnToApp', { app: resumableAppStrings.title })}
+              title={t('desktop.returnToApp', { app: resumableAppStrings.title })}
               className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-ois-accent px-3 py-1.5 text-xs font-medium text-ois-accent-contrast transition-colors hover:bg-ois-accent-hover whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
             >
-              <RotateCcw className="h-3.5 w-3.5 shrink-0 sm:hidden" aria-hidden="true" />
-              <span className="sm:hidden">Resume</span>
-              <span className="hidden sm:inline">Return to {resumableApp.title}</span>
+              <RotateCcw className="h-3.5 w-3.5 shrink-0 sm:hidden rtl:-scale-x-100" aria-hidden="true" />
+              <span className="sm:hidden">{t('common.resume')}</span>
+              <span className="hidden sm:inline">
+                {t('desktop.returnToApp', { app: resumableAppStrings.title })}
+              </span>
             </button>
           ) : (
             <span className="hidden sm:inline text-xs font-medium text-ois-text-muted whitespace-nowrap">
-              Workspace Ready
+              {t('common.workspaceReady')}
             </span>
           )}
 
-          <ThemeSwitch theme={theme} onChange={onChangeTheme} compact />
+          <button
+            type="button"
+            onClick={() => setLocale(locale === 'en' ? 'fa' : 'en')}
+            aria-label={t('settings.languageLabel')}
+            title={locale === 'en' ? t('common.persian') : t('common.english')}
+            className="inline-flex min-h-[32px] items-center justify-center rounded-lg border border-ois-border bg-ois-surface-subtle px-2.5 py-1 text-xs font-medium text-ois-text transition-colors hover:bg-ois-surface-hover whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
+          >
+            {locale === 'en' ? t('common.persian') : t('common.english')}
+          </button>
+
+          <ThemeSwitch
+            theme={theme}
+            onChange={onChangeTheme}
+            compact
+            labels={{
+              groupLabel: t('common.colorTheme'),
+              light: t('common.light'),
+              lightAria: t('common.lightTheme'),
+              dark: t('common.dark'),
+              darkAria: t('common.darkTheme'),
+            }}
+          />
         </div>
       </div>
     </header>

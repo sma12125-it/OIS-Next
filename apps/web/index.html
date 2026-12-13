@@ -11,7 +11,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..600;1,9..40,400..600&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..600;1,9..40,400..600&family=IBM+Plex+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&family=Vazirmatn:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
     <script>
@@ -24,6 +24,12 @@
             document.documentElement.classList.add('dark');
           }
           document.documentElement.style.colorScheme = theme;
+
+          var savedLocale = localStorage.getItem('ois-next-locale');
+          var locale = savedLocale === 'fa' ? 'fa' : 'en';
+          document.documentElement.lang = locale;
+          document.documentElement.dir = locale === 'fa' ? 'rtl' : 'ltr';
+          document.documentElement.dataset.locale = locale;
         } catch (e) {}
       })();
     </script>

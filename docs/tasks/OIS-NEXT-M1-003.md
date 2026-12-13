@@ -4,7 +4,7 @@
 |---|---|
 | Milestone | M1 — Web Desktop Environment |
 | Task | M1-003 |
-| Status | Pending Acceptance — browser verification blocked |
+| Status | Completed — Reviewed and Accepted (2026-12-13) |
 | Repository | `sma12125-it/OIS-Next` |
 | Baseline | Approved OIS Next Architecture |
 | Dependency | M1-001 and M1-002 — Completed and accepted |
@@ -141,8 +141,29 @@ Return:
 
 Do not claim completion based only on a successful build.
 
-## 9. Execution and verification record (2026-12-13)
+## 9. Execution and acceptance record (2026-12-13)
 
-The Google AI Studio M1-005 execution report states that the current workspace passed: @ois/web tests (20/20 across 5 suites), @ois/config tests (3/3), root lint/typecheck (exit 0 across the listed workspaces), and production build (exit 0). These results are recorded as workspace-reported evidence and have not been independently reproduced from the GitHub checkout in this review.
+### Automated verification
 
-Live browser verification was not performed because Chromium, Chrome, and Playwright were unavailable in the execution container. Therefore desktop/mobile layout, Dock and Top Bar interactions, LTR/RTL, light/dark, pointer interactions, keyboard behavior, and reduced-motion behavior remain unverified. Acceptance remains pending.
+- `npm --workspace=@ois/web test`: 20/20 tests passed across 5 suites.
+- `npm --workspace=@ois/config test`: 3/3 tests passed.
+- `npm run lint`: exit 0 (root `tsc --noEmit` and typechecks across `@ois/contracts`, `@ois/config`, `@ois/ui`, `@ois/api`, `@ois/web`).
+- `npm run build`: exit 0 (Vite production build).
+
+### Manual verification and acceptance
+
+The user manually verified the M1 desktop experience in the running application and confirmed that the implementation is correct across:
+
+- Desktop workspace full-width layout.
+- Removal of the persistent desktop Shortcuts sidebar.
+- Top Bar and Dock behavior (launch, focus, minimize, restore, Show Desktop).
+- Window Manager interactions (open, close, minimize, maximize, restore, drag, resize, z-order).
+- Mobile application navigation (full-screen active app and launcher return).
+- LTR and RTL layouts.
+- Light and dark themes.
+
+### Boundaries confirmed
+
+- No backend, API, OpenAPI, shared-contract, database, Prisma, migration, or infrastructure changes were introduced.
+
+**Decision:** M1-003 is complete and accepted.

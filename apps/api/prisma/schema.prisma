@@ -16,3 +16,67 @@ model SystemRuntimeRecord {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+enum ChiefAiMessageRole {
+  user
+  assistant
+}
+
+enum ChiefAiMessageStatus {
+  streaming
+  completed
+  interrupted
+  failed
+}
+
+model ChiefAiConversation {
+  id          String           @id @default(cuid())
+  title       String
+  contextJson Json?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  messages    ChiefAiMessage[]
+
+  @@index([updatedAt(sort: Desc)])
+}
+
+model ChiefAiMessage {
+  id             String               @id @default(cuid())
+  conversationId String
+  conversation   ChiefAiConversation  @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sequence       Int
+  role           ChiefAiMessageRole
+  content        String
+  status         ChiefAiMessageStatus @default(completed)
+  provider       String?
+  model          String?
+  errorCode      String?
+  errorMessage   String?
+  metadataJson   Json?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@unique([conversationId, sequence])
+  @@index([conversationId, sequence])
+}
+
+model AiProviderSetting {
+  provider        String    @id
+  enabled         Boolean   @default(true)
+  model           String?
+  baseUrl         String?
+  encryptedApiKey String?
+  encryptionKeyId String?
+  lastTestedAt    DateTime?
+  lastTestStatus  String?
+  lastTestMessage String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+

@@ -83,11 +83,22 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
+  html[lang="fa"] {
+    font-family: "Vazirmatn", "DM Sans", Tahoma, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
   h1,
   h2,
   h3,
   h4 {
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+
+  html[lang="fa"] h1,
+  html[lang="fa"] h2,
+  html[lang="fa"] h3,
+  html[lang="fa"] h4 {
+    font-family: "Vazirmatn", "Plus Jakarta Sans", Tahoma, sans-serif;
   }
 
   code,

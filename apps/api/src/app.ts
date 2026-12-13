@@ -1,9 +1,31 @@
 import express from 'express';
 import type { Express, NextFunction, Request, Response } from 'express';
 import type { ApiEnv } from '@ois/config';
+import { createAiSettingsService, type AiSettingsService } from './ai-settings/service.ts';
+import { createChiefAiService, type ChiefAiService } from './chief-ai/service.ts';
+import { createAiSettingsRouter } from './routes/ai-settings.ts';
+import { createChiefAiRouter } from './routes/chief-ai.ts';
 import { createHealthRouter } from './routes/health.ts';
 
-export function createApiApp(env: ApiEnv, mountStandaloneApiHandlers = true): Express {
+export interface CreateApiAppOptions {
+  mountStandaloneApiHandlers?: boolean;
+  aiSettingsService?: AiSettingsService;
+  chiefAiService?: ChiefAiService;
+}
+
+export function createApiApp(
+  env: ApiEnv,
+  mountOrOptions: boolean | CreateApiAppOptions = true,
+): Express {
+  const options: CreateApiAppOptions =
+    typeof mountOrOptions === 'boolean'
+      ? { mountStandaloneApiHandlers: mountOrOptions }
+      : mountOrOptions;
+  const mountStandaloneApiHandlers = options.mountStandaloneApiHandlers ?? true;
+  const aiSettingsService = options.aiSettingsService ?? createAiSettingsService({ env });
+  const chiefAiService =
+    options.chiefAiService ?? createChiefAiService({ env, aiSettingsService });
+
   const app = express();
 
   app.disable('x-powered-by');
@@ -15,7 +37,7 @@ export function createApiApp(env: ApiEnv, mountStandaloneApiHandlers = true): Ex
 
     if (env.CORS_ORIGIN) {
       res.setHeader('Access-Control-Allow-Origin', env.CORS_ORIGIN);
-      res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     }
 
@@ -28,6 +50,8 @@ export function createApiApp(env: ApiEnv, mountStandaloneApiHandlers = true): Ex
   });
 
   app.use('/api/v1/health', createHealthRouter(env));
+  app.use('/api/v1/chief-ai', createChiefAiRouter(chiefAiService));
+  app.use('/api/v1/settings/ai-providers', createAiSettingsRouter(aiSettingsService));
 
   app.use('/api', (_req: Request, res: Response) => {
     res.status(404).json({
@@ -46,6 +70,15 @@ export function createApiApp(env: ApiEnv, mountStandaloneApiHandlers = true): Ex
   }
 
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (error instanceof SyntaxError && 'status' in error && (error as { status?: number }).status === 400) {
+      res.status(400).json({
+        error: 'invalid_json',
+        code: 'invalid_json',
+        message: 'Request body must be valid JSON.',
+      });
+      return;
+    }
+
     const message = error instanceof Error ? error.message : 'Unexpected server error';
     console.error('[ois-api] Unhandled request error:', message);
     res.status(500).json({

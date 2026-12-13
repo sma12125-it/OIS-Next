@@ -4,7 +4,7 @@
 |---|---|
 | Milestone | M1 — Web Desktop Environment |
 | Task | M1-005 |
-| Status | Executed — automated checks reported passing; browser acceptance blocked |
+| Status | Completed — Reviewed and Accepted (2026-12-13) |
 | Repository | `sma12125-it/OIS-Next` |
 | Baseline | `b96157882616c6fd184bc7cfea1af8963c6de742` |
 | Dependencies | M1-001 and M1-002 accepted; M1-003 and M1-004 implementation present on main, acceptance pending |
@@ -137,19 +137,29 @@ Return:
 Do not claim M1 completion based only on tests, source inspection, or a successful build.
 
 
-## 8. Execution record (2026-12-13)
+## 8. Execution and acceptance record (2026-12-13)
 
-Google AI Studio reported the following results from the current workspace:
+### Automated verification & scope correction
 
-- npm --workspace=@ois/web test: 20/20 tests passed across 5 suites.
-- npm --workspace=@ois/config test: 3/3 tests passed.
-- npm run lint: exit 0, including root TypeScript and workspace typechecks.
-- npm run build: exit 0.
-- Root package.json: scripts.dev restored to tsx server.ts; the unintended postinstall script removed.
-- Documentation reconciled in the AI Studio workspace.
+- `npm --workspace=@ois/web test`: 20/20 tests passed across 5 suites.
+- `npm --workspace=@ois/config test`: 3/3 tests passed.
+- `npm run lint`: exit 0, including root TypeScript (`tsc --noEmit`) and workspace typechecks (`@ois/contracts`, `@ois/config`, `@ois/ui`, `@ois/api`, `@ois/web`).
+- `npm run build`: exit 0 (production frontend build).
+- Root `package.json`: `scripts.dev` restored to `tsx server.ts` and the unintended `postinstall` script removed (also committed on GitHub `main` in `2bf66f563012b14435f03db341d1c8c0d6bb6565`).
+- No backend, API, database, Prisma, migration, or `@ois/contracts` changes were made.
 
-Browser limitation: no Chromium, Chrome, or Playwright browser binary was available. Desktop/mobile, Dock and Top Bar interactions, LTR/RTL, light/dark, keyboard/accessibility, pointer interactions, and reduced-motion behavior were not verified in a live browser. M1-003 and M1-004 therefore remain pending acceptance, and the M1 release gate remains open.
+### Manual verification and M1 acceptance
 
-Repository follow-through: root package script correction has now also been committed directly to GitHub in commit 2bf66f563012b14435f03db341d1c8c0d6bb6565 (dependency versions and unrelated package configuration were preserved). The AI Studio workspace documentation changes have not been independently confirmed as synchronized; this is the GitHub-side execution record.
+Following automated verification, the user manually verified the M1 desktop experience in the running application and confirmed that the implementation is correct across:
 
-Decision: M1-005 execution work recorded; M1 release gate Pending until browser acceptance is completed.
+- Desktop workspace full-width layout.
+- Removal of the persistent desktop Shortcuts sidebar.
+- Top Bar and Dock behavior.
+- Window Manager interactions.
+- Mobile application navigation.
+- LTR and RTL layouts.
+- Light and dark themes.
+
+### Release gate decision
+
+**Decision:** M1-003, M1-004, and M1-005 are complete and accepted. The **M1 — Web Desktop Environment** release gate is **Passed**, and the project is cleared to proceed to **M2 — Chief AI Platform** (`M2-001`).

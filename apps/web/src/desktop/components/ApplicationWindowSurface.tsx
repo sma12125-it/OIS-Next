@@ -7,6 +7,8 @@ import {
   type ReactNode,
 } from 'react';
 import { Maximize2, Minimize2, Minus, X } from 'lucide-react';
+import { useTranslation } from '../../i18n/index.ts';
+import { getLocalizedAppStrings } from '../appMetadata.ts';
 import {
   createPointerCaptureController,
   isInteractiveTitleBarTarget,
@@ -64,6 +66,8 @@ export function ApplicationWindowSurface({
   onResize,
   children,
 }: ApplicationWindowSurfaceProps) {
+  const { t } = useTranslation();
+  const appStrings = getLocalizedAppStrings(app.id, t);
   const Icon = app.icon;
   const pointerControllerRef = useRef<PointerCaptureController | null>(null);
   if (!pointerControllerRef.current) {
@@ -196,7 +200,7 @@ export function ApplicationWindowSurface({
 
   return (
     <section
-      aria-label={app.title}
+      aria-label={appStrings.title}
       data-window-id={windowState.windowId}
       data-app-id={windowState.appId}
       data-window-state={windowState.state}
@@ -255,11 +259,11 @@ export function ApplicationWindowSurface({
           </div>
           <div className="flex min-w-0 items-baseline gap-2">
             <h1 className="truncate text-base font-semibold tracking-tight text-ois-text">
-              {app.title}
+              {appStrings.title}
             </h1>
             <span className="hidden sm:inline text-xs text-ois-text-muted whitespace-nowrap">
               <span aria-hidden="true">· </span>
-              {app.category}
+              {appStrings.category}
             </span>
           </div>
         </div>
@@ -273,8 +277,8 @@ export function ApplicationWindowSurface({
                   endPointerSession();
                   onMinimize();
                 }}
-                aria-label={`Minimize ${app.title}`}
-                title="Minimize"
+                aria-label={t('desktop.windowMinimize', { app: appStrings.title })}
+                title={t('common.minimize')}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-ois-border bg-ois-surface text-ois-text-secondary transition-colors hover:bg-ois-surface-hover hover:text-ois-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
               >
                 <Minus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -286,8 +290,12 @@ export function ApplicationWindowSurface({
                   endPointerSession();
                   onToggleMaximize();
                 }}
-                aria-label={isMaximized ? `Restore ${app.title}` : `Maximize ${app.title}`}
-                title={isMaximized ? 'Restore' : 'Maximize'}
+                aria-label={
+                  isMaximized
+                    ? t('desktop.windowRestore', { app: appStrings.title })
+                    : t('desktop.windowMaximize', { app: appStrings.title })
+                }
+                title={isMaximized ? t('common.restore') : t('common.maximize')}
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-ois-border bg-ois-surface text-ois-text-secondary transition-colors hover:bg-ois-surface-hover hover:text-ois-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
               >
                 {isMaximized ? (
@@ -305,12 +313,12 @@ export function ApplicationWindowSurface({
               endPointerSession();
               onClose();
             }}
-            aria-label={`Close ${app.title}`}
-            title="Close"
+            aria-label={t('desktop.windowClose', { app: appStrings.title })}
+            title={t('common.close')}
             className="inline-flex min-h-[40px] min-w-[40px] md:min-h-[32px] md:min-w-[32px] md:h-8 items-center justify-center gap-1.5 rounded-md border border-ois-border bg-ois-surface px-3 md:px-2 text-xs font-medium text-ois-text-secondary transition-colors hover:bg-ois-surface-hover hover:text-ois-text whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
           >
             <X className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span className="md:hidden">Close</span>
+            <span className="md:hidden">{t('common.close')}</span>
           </button>
         </div>
       </div>

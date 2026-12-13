@@ -13,4 +13,8 @@ export {
   type StatusIndicatorProps,
 } from './components/StatusIndicator.tsx';
 export { KeyValueRow, type KeyValueRowProps } from './components/KeyValueRow.tsx';
-export { ThemeSwitch, type ThemeSwitchProps } from './components/ThemeSwitch.tsx';
+export {
+  ThemeSwitch,
+  type ThemeSwitchLabels,
+  type ThemeSwitchProps,
+} from './components/ThemeSwitch.tsx';

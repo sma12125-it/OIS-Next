@@ -6,13 +6,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseApiEnv, SERVICE_NAME } from './packages/config/src/index.ts';
 import { createApiApp } from './apps/api/src/app.ts';
-import { disconnectPrisma } from './apps/api/src/db/prisma.ts';
+import { ensureChiefAiSchema } from './apps/api/src/db/ensureChiefAiSchema.ts';
+import { disconnectPrisma, getPrismaClient } from './apps/api/src/db/prisma.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function startServer(): Promise<void> {
   const env = parseApiEnv();
+
+  const prisma = getPrismaClient(env.DATABASE_URL);
+  if (prisma && env.DATABASE_URL) {
+    void ensureChiefAiSchema(prisma, env.DATABASE_URL).catch(() => {});
+  }
 
   const app = createApiApp(env, false);
   const httpServer = http.createServer(app);

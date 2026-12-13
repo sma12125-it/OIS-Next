@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { applyThemeToDocument } from '@ois/ui';
+import { applyLocaleToDocument, useTranslation } from '../i18n/index.ts';
 import { ApplicationWindowSurface } from './components/ApplicationWindowSurface.tsx';
 import { DesktopDock } from './components/DesktopDock.tsx';
 import { DesktopShortcuts } from './components/DesktopShortcuts.tsx';
@@ -33,17 +34,17 @@ function useDesktopViewport(): boolean {
 }
 
 export function DesktopEmptyWorkspace({ hasOpenWindows }: { hasOpenWindows: boolean }) {
+  const { t } = useTranslation();
+
   return (
     <div className="hidden md:flex h-full w-full items-center justify-center overflow-y-auto p-6">
       <div className="w-full max-w-md rounded-lg border border-ois-border bg-ois-surface p-8 text-center">
         <div className="space-y-2">
           <h1 className="text-xl font-semibold tracking-tight text-ois-text text-balance">
-            OIS Web Desktop Environment
+            {t('desktop.emptyTitle')}
           </h1>
           <p className="text-sm leading-relaxed text-ois-text-muted">
-            {hasOpenWindows
-              ? 'All open applications are minimized. Select an application in the Dock below to restore its window, or use Return in the Top Bar.'
-              : 'No applications are currently open. Launch an application from the Dock below.'}
+            {hasOpenWindows ? t('desktop.emptyAllMinimized') : t('desktop.emptyNoApps')}
           </p>
         </div>
       </div>
@@ -57,6 +58,7 @@ export function DesktopShell() {
   const windows = useDesktopStore((state) => state.windows);
   const workspaceSize = useDesktopStore((state) => state.workspaceSize);
   const theme = useDesktopStore((state) => state.theme);
+  const { locale, dir } = useTranslation();
 
   const openApp = useDesktopStore((state) => state.openApp);
   const closeWindow = useDesktopStore((state) => state.closeWindow);
@@ -76,6 +78,10 @@ export function DesktopShell() {
   useEffect(() => {
     applyThemeToDocument(theme, { persist: false });
   }, [theme]);
+
+  useEffect(() => {
+    applyLocaleToDocument(locale, { persist: false });
+  }, [locale]);
 
   useEffect(() => {
     if (!isDesktopViewport) {
@@ -121,7 +127,11 @@ export function DesktopShell() {
   const hasVisibleMobileApp = Boolean(activeWindow && activeWindow.state !== 'minimized');
 
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-ois-bg text-ois-text">
+    <div
+      lang={locale}
+      dir={dir}
+      className="flex h-dvh w-full flex-col overflow-hidden bg-ois-bg text-ois-text"
+    >
       <DesktopTopBar
         activeWindowId={activeWindowId}
         windowOrder={windowOrder}

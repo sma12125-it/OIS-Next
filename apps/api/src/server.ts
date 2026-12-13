@@ -1,9 +1,15 @@
 import 'dotenv/config';
 import { parseApiEnv, SERVICE_NAME } from '@ois/config';
 import { createApiApp } from './app.ts';
-import { disconnectPrisma } from './db/prisma.ts';
+import { ensureChiefAiSchema } from './db/ensureChiefAiSchema.ts';
+import { disconnectPrisma, getPrismaClient } from './db/prisma.ts';
 
 const env = parseApiEnv();
+const prisma = getPrismaClient(env.DATABASE_URL);
+if (prisma && env.DATABASE_URL) {
+  void ensureChiefAiSchema(prisma, env.DATABASE_URL).catch(() => {});
+}
+
 const app = createApiApp(env, true);
 
 const server = app.listen(env.API_PORT, '0.0.0.0', () => {

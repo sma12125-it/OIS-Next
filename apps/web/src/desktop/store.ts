@@ -5,6 +5,11 @@ import {
   resolveInitialTheme,
   type ThemeMode,
 } from '@ois/ui';
+import {
+  applyLocaleToDocument,
+  resolveInitialLocale,
+  type Locale,
+} from '../i18n/index.ts';
 import { getDesktopAppMeta } from './appMetadata.ts';
 import type {
   DesktopAppId,
@@ -114,6 +119,7 @@ export interface DesktopState {
   windows: Record<WindowId, DesktopWindowState>;
   workspaceSize: WindowSize | null;
   theme: ThemeMode;
+  locale: Locale;
 
   openApp: (appId: DesktopAppId) => void;
   closeWindow: (windowId: WindowId) => void;
@@ -130,6 +136,7 @@ export interface DesktopState {
   setWorkspaceSize: (size: WindowSize) => void;
   setTheme: (theme: ThemeMode) => void;
   resetThemeToSystem: () => void;
+  setLocale: (locale: Locale) => void;
 }
 
 export function selectWindowByAppId(
@@ -152,7 +159,10 @@ export function selectActiveAppId(
   return activeWin.appId;
 }
 
-export function createDesktopStore(initialTheme: ThemeMode = resolveInitialTheme()) {
+export function createDesktopStore(
+  initialTheme: ThemeMode = resolveInitialTheme(),
+  initialLocale: Locale = resolveInitialLocale(),
+) {
   const generateWindowId = createWindowIdGenerator();
   const initialApp = getDesktopAppMeta('system-status');
   const initialWindowId = generateWindowId('system-status');
@@ -173,6 +183,7 @@ export function createDesktopStore(initialTheme: ThemeMode = resolveInitialTheme
     windows: initialWindows,
     workspaceSize: null,
     theme: initialTheme,
+    locale: initialLocale,
 
     openApp: (appId) =>
       set((state) => {
@@ -610,6 +621,11 @@ export function createDesktopStore(initialTheme: ThemeMode = resolveInitialTheme
     resetThemeToSystem: () => {
       const theme = resetThemeToSystemPreference();
       set({ theme });
+    },
+
+    setLocale: (locale) => {
+      applyLocaleToDocument(locale);
+      set({ locale });
     },
   }));
 }

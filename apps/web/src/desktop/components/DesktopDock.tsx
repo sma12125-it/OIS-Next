@@ -1,3 +1,5 @@
+import { useTranslation } from '../../i18n/index.ts';
+import { getLocalizedAppStrings } from '../appMetadata.ts';
 import { DESKTOP_APPS } from '../registry.ts';
 import type { DesktopAppId, DesktopWindowState, WindowId } from '../types.ts';
 
@@ -8,17 +10,19 @@ export interface DesktopDockProps {
 }
 
 export function DesktopDock({ windows, activeWindowId, onSelectApp }: DesktopDockProps) {
+  const { t } = useTranslation();
   const windowList = Object.values(windows);
 
   return (
     <footer className="shrink-0 border-t border-ois-border bg-ois-surface">
       <div className="w-full overflow-x-auto overscroll-x-contain">
         <nav
-          aria-label="Application dock"
+          aria-label={t('desktop.dockAriaLabel')}
           className="mx-auto flex h-14 w-max min-w-full items-center justify-center gap-2 px-3 sm:px-6"
         >
           {DESKTOP_APPS.map((app) => {
             const Icon = app.icon;
+            const appStrings = getLocalizedAppStrings(app.id, t);
             const win = windowList.find((candidate) => candidate.appId === app.id);
             const isOpen = Boolean(win);
             const isMinimized = win?.state === 'minimized';
@@ -42,15 +46,15 @@ export function DesktopDock({ windows, activeWindowId, onSelectApp }: DesktopDoc
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{app.title}</span>
+                <span>{appStrings.title}</span>
                 <span className="sr-only">
                   {isActive
-                    ? ' (active)'
+                    ? t('desktop.stateSuffixActive')
                     : isMinimized
-                      ? ' (minimized)'
+                      ? t('desktop.stateSuffixMinimized')
                       : isOpen
-                        ? ' (open)'
-                        : ' (closed)'}
+                        ? t('desktop.stateSuffixOpen')
+                        : t('desktop.stateSuffixClosed')}
                 </span>
                 {isOpen && (
                   <span

@@ -1,7 +1,19 @@
-import { Activity, SlidersHorizontal } from 'lucide-react';
+import { Activity, Compass, SlidersHorizontal } from 'lucide-react';
+import type { TranslationKey } from '../i18n/index.ts';
 import type { DesktopAppId, DesktopAppMetadata } from './types.ts';
 
 export const DESKTOP_APP_METADATA: Record<DesktopAppId, DesktopAppMetadata> = {
+  'chief-ai': {
+    id: 'chief-ai',
+    title: 'Chief AI',
+    subtitle: 'Strategic assistant & intake',
+    description:
+      'Clarify business objectives, explore operational problems, and structure strategic recommendations.',
+    category: 'Intelligence',
+    icon: Compass,
+    defaultSize: { width: 980, height: 640 },
+    minSize: { minWidth: 360, minHeight: 380 },
+  },
   'system-status': {
     id: 'system-status',
     title: 'System Status',
@@ -26,4 +38,46 @@ export const DESKTOP_APP_METADATA: Record<DesktopAppId, DesktopAppMetadata> = {
 
 export function getDesktopAppMeta(id: DesktopAppId): DesktopAppMetadata {
   return DESKTOP_APP_METADATA[id];
+}
+
+const APP_TRANSLATION_KEYS: Record<
+  DesktopAppId,
+  {
+    title: TranslationKey;
+    subtitle: TranslationKey;
+    description: TranslationKey;
+    category: TranslationKey;
+  }
+> = {
+  'chief-ai': {
+    title: 'apps.chiefAi.title',
+    subtitle: 'apps.chiefAi.subtitle',
+    description: 'apps.chiefAi.description',
+    category: 'apps.chiefAi.category',
+  },
+  'system-status': {
+    title: 'apps.systemStatus.title',
+    subtitle: 'apps.systemStatus.subtitle',
+    description: 'apps.systemStatus.description',
+    category: 'apps.systemStatus.category',
+  },
+  settings: {
+    title: 'apps.settings.title',
+    subtitle: 'apps.settings.subtitle',
+    description: 'apps.settings.description',
+    category: 'apps.settings.category',
+  },
+};
+
+export function getLocalizedAppStrings(
+  id: DesktopAppId,
+  t: (key: TranslationKey) => string,
+): { title: string; subtitle: string; description: string; category: string } {
+  const keys = APP_TRANSLATION_KEYS[id];
+  return {
+    title: t(keys.title),
+    subtitle: t(keys.subtitle),
+    description: t(keys.description),
+    category: t(keys.category),
+  };
 }
