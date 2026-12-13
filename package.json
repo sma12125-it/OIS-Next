@@ -8,7 +8,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "npm run db:generate && tsx server.ts",
+    "dev": "tsx server.ts",
     "dev:api": "npm --workspace=@ois/api run dev",
     "dev:web": "npm --workspace=@ois/web run dev",
     "build": "npm --workspace=@ois/web run build",
@@ -16,7 +16,6 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit && npm --workspace=@ois/contracts run typecheck && npm --workspace=@ois/config run typecheck && npm --workspace=@ois/ui run typecheck && npm --workspace=@ois/api run typecheck && npm --workspace=@ois/web run typecheck",
-    "postinstall": "npm run db:generate",
     "db:generate": "npm --workspace=@ois/api run db:generate",
     "db:migrate": "npm --workspace=@ois/api run db:migrate"
   },
@@ -24,7 +23,7 @@
     "@prisma/client": "^6.19.3",
     "@tailwindcss/vite": "^4.3.3",
     "@types/pg": "^8.23.1",
-    "@vitejs/plugin-react": "^6.1.1",
+    "@vitejs/plugin-react": "^6.1.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
