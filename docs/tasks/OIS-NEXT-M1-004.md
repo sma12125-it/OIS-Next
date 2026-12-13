@@ -4,7 +4,7 @@
 |---|---|
 | Milestone | M1 — Web Desktop Environment |
 | Task | M1-004 |
-| Status | Ready for Implementation |
+| Status | Pending Acceptance — browser verification blocked |
 | Repository | `sma12125-it/OIS-Next` |
 | Baseline | Current `main` at task creation |
 | Dependency | M1-001 and M1-002 completed; M1-003 implementation present on main, final visual acceptance tracked separately |
@@ -134,3 +134,10 @@ Return:
 - Confirmation of no backend/API/database/Prisma/migration/shared-contract changes.
 - Commit SHA and push status, or explicit limitation.
 - Known limitations.
+
+
+## 9. Execution and verification record (2026-12-13)
+
+The Google AI Studio M1-005 execution report states that the current workspace passed: @ois/web tests (20/20 across 5 suites), @ois/config tests (3/3), root lint/typecheck (exit 0 across the listed workspaces), and production build (exit 0). These results are recorded as workspace-reported evidence and have not been independently reproduced from the GitHub checkout in this review.
+
+Live browser verification was not performed because Chromium, Chrome, and Playwright were unavailable in the execution container. Therefore full-width desktop layout, removal of the desktop Shortcuts rail, Dock behavior, Top Bar resume/Show Desktop behavior, mobile launcher, LTR/RTL, light/dark, keyboard/accessibility, and reduced-motion behavior remain unverified. Acceptance remains pending.
