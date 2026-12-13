@@ -61,6 +61,8 @@ const KNOWN_ERROR_CODE_KEYS: Record<string, TranslationKey> = {
   invalid_request: 'errors.invalid_request',
   not_found: 'errors.not_found',
   invalid_state: 'errors.invalid_state',
+  validation_failed: 'errors.validation_failed',
+  goal_not_validated: 'errors.goal_not_validated',
 };
 
 export function translateApiErrorMessage(

@@ -297,6 +297,32 @@ export const FA_TRANSLATIONS: TranslationDictionary = {
   'settings.provider.testSuccessMsg':
     'اتصال با موفقیت برقرار شد ({{latencyMs}} میلی‌ثانیه) با مدل {{model}}.',
   'settings.provider.testFailPrefix': 'آزمون اتصال ناموفق بود',
+  'settings.provider.geminiFetchModels': 'دریافت مدل‌ها',
+  'settings.provider.geminiRefreshModels': 'به‌روزرسانی مدل‌ها',
+  'settings.provider.geminiLoadingModels': 'در حال دریافت مدل‌ها…',
+  'settings.provider.geminiKeyRequiredHint':
+    'پیش از دریافت فهرست مدل‌های در دسترس، کلید API جمینای را ذخیره کنید.',
+  'settings.provider.geminiFetchHint':
+    'فهرست مدل‌های زنده جمینای را با کلید API پیکربندی‌شده از گوگل دریافت کنید.',
+  'settings.provider.geminiSearchPlaceholder': 'جست‌وجوی مدل جمینای با نام یا شناسه…',
+  'settings.provider.geminiSelectPlaceholder': 'یک مدل سازگار جمینای انتخاب کنید…',
+  'settings.provider.geminiChangeModel': 'انتخاب مدل',
+  'settings.provider.geminiClosePicker': 'بستن فهرست مدل‌ها',
+  'settings.provider.geminiCompatibleCount': '{{count}} مدل سازگار',
+  'settings.provider.geminiNoMatches': 'هیچ مدل سازگار جمینای با جست‌وجوی شما مطابقت ندارد.',
+  'settings.provider.geminiNoCompatible':
+    'هیچ مدل سازگار با تولید متن برای این کلید API بازگردانده نشد.',
+  'settings.provider.geminiSavedModelUnavailable':
+    'مدل ذخیره‌شده «{{model}}» در فهرست دریافتی اخیر در دسترس نیست یا سازگار نیست. لطفاً یک مدل در دسترس از زیر انتخاب کنید.',
+  'settings.provider.geminiSelectedValidationRequired':
+    'پیش از ذخیره یا آزمون اتصال، یک مدل سازگار و معتبر جمینای انتخاب کنید.',
+  'settings.provider.geminiIncompatibleToggle': 'مدل‌های ناسازگار یا غیرمتنی ({{count}})',
+  'settings.provider.geminiMethodsLabel': 'قابلیت‌ها',
+  'settings.provider.geminiTokenLimitsLabel': 'محدودیت توکن',
+  'settings.provider.geminiInputTokens': 'ورودی: {{count}}',
+  'settings.provider.geminiOutputTokens': 'خروجی: {{count}}',
+  'settings.provider.geminiModelIdLabel': 'شناسه مدل',
+  'settings.provider.geminiStreamingBadge': 'جریان زنده (SSE)',
 
   // Normalized API Error Localization
   'errors.database_unavailable':
@@ -313,10 +339,20 @@ export const FA_TRANSLATIONS: TranslationDictionary = {
     'رمزگشایی اعتبارنامه ذخیره‌شده ناموفق بود. مقدار OIS_ENCRYPTION_KEY را بررسی یا کلید را دوباره ذخیره کنید.',
   'errors.configuration_error':
     'ارائه‌دهنده انتخاب‌شده به‌درستی پیکربندی نشده یا غیرفعال است. بخش ارائه‌دهندگان هوش مصنوعی را در تنظیمات بررسی کنید.',
+  'errors.api_key_missing':
+    'کلید API تنظیم نشده است. پیش از ادامه، کلید API ارائه‌دهنده را ذخیره کنید.',
   'errors.authentication_error':
     'احراز هویت با ارائه‌دهنده هوش مصنوعی ناموفق بود. کلید API تنظیم‌شده را بررسی کنید.',
+  'errors.permission_denied':
+    'دسترسی توسط ارائه‌دهنده هوش مصنوعی رد شد. مجوزهای API و پروژه را بررسی کنید.',
+  'errors.model_not_found':
+    'مدل انتخاب‌شده یافت نشد یا برای این کلید API در دسترس نیست.',
+  'errors.model_not_supported':
+    'مدل انتخاب‌شده از تولید متن و جریان زنده پشتیبانی نمی‌کند.',
   'errors.rate_limited':
     'محدودیت نرخ درخواست ارائه‌دهنده تکمیل شده است. لطفاً کمی بعد دوباره تلاش کنید.',
+  'errors.quota_exceeded':
+    'سهمیه مصرفی ارائه‌دهنده هوش مصنوعی به پایان رسیده است. وضعیت حساب و سهمیه را بررسی کنید.',
   'errors.timeout': 'زمان انتظار پاسخ از ارائه‌دهنده هوش مصنوعی به پایان رسید.',
   'errors.aborted': 'تولید پاسخ توسط کاربر متوقف شد.',
   'errors.provider_unavailable':
@@ -331,4 +367,226 @@ export const FA_TRANSLATIONS: TranslationDictionary = {
     'درخواست ارسال‌شده دارای مقادیر نامعتبر یا ناقص است.',
   'errors.not_found': 'مورد درخواستی یافت نشد.',
   'errors.invalid_state': 'این عملیات در وضعیت فعلی مجاز نیست.',
+  'errors.validation_failed':
+    'هدف کسب‌وکار دارای نواقص مسدودکننده یا ناسازگاری‌هایی است که پیش از تایید باید برطرف شوند.',
+  'errors.goal_not_validated':
+    'پیش از آماده‌سازی خروجی مرحله M4، یک هدف کسب‌وکار تاییدشده مورد نیاز است.',
+
+  // Discovery Desktop App
+  'apps.discovery.title': 'اکتشاف و هدف',
+  'apps.discovery.subtitle': 'تحلیل ساختاریافته و هدف کسب‌وکار',
+  'apps.discovery.description':
+    'تبدیل ایده‌ها و مسائل کسب‌وکار به اهداف کسب‌وکار ساختاریافته، اعتبارسنجی‌شده و نسخه‌بندی‌شده آماده برای مرحله مشاوره و طرح کلان.',
+  'apps.discovery.category': 'استراتژی',
+
+  'discovery.projectsHeading': 'پروژه‌های اکتشاف',
+  'discovery.newProject': 'پروژه جدید',
+  'discovery.createProjectHeading': 'شروع پروژه اکتشاف جدید',
+  'discovery.projectTitleLabel': 'عنوان پروژه',
+  'discovery.projectTitlePlaceholder': 'مثال: نوسازی پاسخگویی پشتیبانی و SLA',
+  'discovery.projectSummaryLabel': 'خلاصه زمینه (اختیاری)',
+  'discovery.projectSummaryPlaceholder': 'توضیح کوتاه درباره زمینه سازمانی یا محدوده تیم',
+  'discovery.initialIdeaLabel': 'ایده اولیه یا بیان مسئله (اختیاری)',
+  'discovery.initialIdeaPlaceholder': 'گلوگاه اصلی یا فرصتی که می‌خواهید بررسی کنید را بنویسید',
+  'discovery.createProjectSubmit': 'ایجاد پروژه',
+  'discovery.cancel': 'انصراف',
+  'discovery.filterActive': 'فعال',
+  'discovery.filterArchived': 'بایگانی‌شده',
+  'discovery.searchProjects': 'جست‌وجوی پروژه‌ها…',
+  'discovery.noProjectsTitle': 'هنوز پروژه اکتشافی ثبت نشده است',
+  'discovery.noProjectsBody':
+    'یک پروژه اکتشاف بسازید تا زمینه کسب‌وکار، ذی‌نفعان، معیارهای سنجش و یک هدف کسب‌وکار اعتبارسنجی‌شده را تعریف کنید.',
+  'discovery.noArchivedProjects': 'پروژه بایگانی‌شده‌ای وجود ندارد.',
+  'discovery.dbUnavailableTitle': 'نیاز به اتصال پایگاه داده PostgreSQL',
+  'discovery.dbUnavailableBody':
+    'برای ذخیره پایدار پروژه‌های اکتشاف، اهداف کسب‌وکار، نسخه‌ها و گزارش‌های اعتبارسنجی، پایگاه داده PostgreSQL (DATABASE_URL) را متصل کنید.',
+  'discovery.retryConnection': 'تلاش مجدد اتصال',
+  'discovery.loadingWorkspace': 'در حال بارگذاری فضای کاری اکتشاف…',
+  'discovery.loadingProject': 'در حال بارگذاری پروژه…',
+  'discovery.projectsToggle': 'پروژه‌ها',
+  'discovery.assistToggle': 'هوش ارشد',
+  'discovery.archiveProject': 'بایگانی',
+  'discovery.restoreProject': 'بازیابی',
+  'discovery.deleteProject': 'حذف',
+  'discovery.confirmDeleteProject': 'تایید حذف',
+  'discovery.archivedNotice': 'این پروژه بایگانی شده و فقط‌خواندنی است. برای ویرایش آن را بازیابی کنید.',
+  'discovery.progressSummary': '{{completed}} از {{total}} بخش تکمیل شده',
+  'discovery.versionLabel': 'نسخه {{version}}',
+  'discovery.saveDraft': 'ذخیره پیش‌نویس',
+  'discovery.saving': 'در حال ذخیره…',
+  'discovery.savedIndicator': 'ذخیره‌شده',
+  'discovery.unsavedIndicator': 'تغییرات ذخیره‌نشده',
+  'discovery.validatedEditNotice':
+    'ویرایش هدف تاییدشده، پیش‌نویس نسخه {{nextVersion}} را ایجاد می‌کند و نسخه‌های تاییدشده قبلی حفظ می‌شوند.',
+
+  // Discovery Statuses & Priority
+  'discovery.status.draft': 'پیش‌نویس',
+  'discovery.status.in_review': 'در حال بازبینی',
+  'discovery.status.validated': 'تاییدشده',
+  'discovery.status.archived': 'بایگانی‌شده',
+  'discovery.status.active': 'فعال',
+  'discovery.priority.critical': 'بحرانی',
+  'discovery.priority.high': 'بالا',
+  'discovery.priority.medium': 'متوسط',
+  'discovery.priority.low': 'پایین',
+  'discovery.level.high': 'بالا',
+  'discovery.level.medium': 'متوسط',
+  'discovery.level.low': 'پایین',
+
+  // Certainty & Origin Labels
+  'discovery.certainty.confirmed_fact': 'واقعیت تاییدشده',
+  'discovery.certainty.assumption': 'فرضیه',
+  'discovery.certainty.ai_suggestion': 'پیشنهاد هوش مصنوعی',
+  'discovery.origin.user': 'ثبت‌شده توسط کاربر',
+  'discovery.origin.ai_suggested': 'پیشنهاد هوش مصنوعی',
+  'discovery.origin.ai_accepted': 'پیشنهاد تاییدشده توسط کاربر',
+
+  // Stages (Progressive Disclosure)
+  'discovery.stage.overview': 'نمای کلی و زمینه',
+  'discovery.stage.problem': 'مسئله و دستاوردها',
+  'discovery.stage.stakeholders': 'ذی‌نفعان',
+  'discovery.stage.metrics': 'معیارها و محدودیت‌ها',
+  'discovery.stage.risks': 'فرضیات و ریسک‌ها',
+  'discovery.stage.validation': 'اعتبارسنجی و تایید',
+  'discovery.stage.versions': 'تاریخچه نسخه‌ها',
+
+  // Stage 1 & 2 Fields
+  'discovery.field.goalTitle': 'عنوان هدف کسب‌وکار',
+  'discovery.field.goalTitlePlaceholder': 'بیان شفاف هدف سازمانی',
+  'discovery.field.priority': 'اولویت',
+  'discovery.field.businessContext': 'زمینه کسب‌وکار',
+  'discovery.field.businessContextPlaceholder':
+    'محدوده سازمانی، محرک‌های تجاری و شرایط عملیاتی…',
+  'discovery.field.currentState': 'وضعیت فعلی (خط مبنا)',
+  'discovery.field.currentStatePlaceholder':
+    'روال کار امروز، ابزارهای فعلی، تیم‌ها یا نقاط ضعف موجود…',
+  'discovery.field.problemStatement': 'بیان مسئله / فرصت',
+  'discovery.field.problemStatementPlaceholder':
+    'ریشه مسئله، گلوگاه عملیاتی یا فرصت استراتژیک…',
+  'discovery.field.desiredFutureState': 'وضعیت مطلوب آینده',
+  'discovery.field.desiredFutureStatePlaceholder':
+    'شرایط عملیاتی هدف پس از تحقق این هدف کسب‌وکار…',
+  'discovery.field.businessValue': 'ارزش کسب‌وکار و اثرگذاری',
+  'discovery.field.businessValuePlaceholder':
+    'دلیل اهمیت سرمایه‌گذاری: کاهش هزینه، سرعت، کیفیت، کاهش ریسک یا رشد…',
+
+  // Outcomes & Constraints
+  'discovery.outcomesHeading': 'نتایج مورد انتظار',
+  'discovery.outcomeTitlePlaceholder': 'عنوان نتیجه مورد انتظار',
+  'discovery.outcomeDescPlaceholder': 'تغییر قابل سنجش یا قابلیت ایجادشده',
+  'discovery.addOutcome': 'افزودن نتیجه',
+  'discovery.noOutcomes': 'هنوز نتیجه ساختاریافته‌ای اضافه نشده است.',
+  'discovery.constraintsHeading': 'محدودیت‌ها',
+  'discovery.constraintCategory.budget': 'بودجه',
+  'discovery.constraintCategory.timeline': 'زمان‌بندی',
+  'discovery.constraintCategory.technical': 'فنی',
+  'discovery.constraintCategory.regulatory': 'قانونی و انطباق',
+  'discovery.constraintCategory.operational': 'عملیاتی',
+  'discovery.constraintCategory.other': 'سایر',
+  'discovery.constraintDescPlaceholder': 'محدودیت بودجه، زمان، قوانین یا مرزهای فنی را بنویسید…',
+  'discovery.addConstraint': 'افزودن محدودیت',
+  'discovery.noConstraints': 'هنوز محدودیتی ثبت نشده است.',
+
+  // Stakeholders
+  'discovery.stakeholdersHeading': 'ذی‌نفعان',
+  'discovery.stakeholderName': 'نام / گروه',
+  'discovery.stakeholderRole': 'نقش / اختیار تصمیم‌گیری',
+  'discovery.stakeholderInfluence': 'میزان نفوذ',
+  'discovery.stakeholderInterest': 'میزان علاقه',
+  'discovery.stakeholderNeeds': 'نیازهای کلیدی',
+  'discovery.stakeholderConcerns': 'دغدغه‌ها و ریسک‌ها',
+  'discovery.addStakeholder': 'افزودن ذی‌نفع',
+  'discovery.noStakeholders': 'هنوز ذی‌نفعی ثبت نشده است. حامیان تصمیم و مالکان عملیاتی را اضافه کنید.',
+
+  // Success Metrics
+  'discovery.metricsHeading': 'معیارهای قابل سنجش موفقیت',
+  'discovery.metricName': 'نام معیار / KPI',
+  'discovery.metricBaseline': 'مقدار فعلی (مبنا)',
+  'discovery.metricTarget': 'مقدار هدف',
+  'discovery.metricUnit': 'واحد',
+  'discovery.metricTimeframe': 'بازه زمانی',
+  'discovery.metricMethod': 'روش اندازه‌گیری',
+  'discovery.addMetric': 'افزودن معیار',
+  'discovery.noMetrics': 'هنوز معیار قابل سنجشی ثبت نشده است.',
+
+  // Assumptions, Risks & Dependencies
+  'discovery.assumptionsHeading': 'فرضیات',
+  'discovery.assumptionStatement': 'بیان فرضیه',
+  'discovery.assumptionCategory': 'دسته‌بندی',
+  'discovery.assumptionImpact': 'اثر در صورت نادرستی',
+  'discovery.assumptionValidated': 'راستی‌آزمایی‌شده',
+  'discovery.assumptionUnvalidated': 'راستی‌آزمایی‌نشده',
+  'discovery.addAssumption': 'افزودن فرضیه',
+  'discovery.noAssumptions': 'هنوز فرضیه صریحی ثبت نشده است.',
+  'discovery.risksHeading': 'ریسک‌ها و وابستگی‌ها',
+  'discovery.riskKind.risk': 'ریسک',
+  'discovery.riskKind.dependency': 'وابستگی',
+  'discovery.riskTitle': 'عنوان',
+  'discovery.riskDescription': 'شرح',
+  'discovery.riskSeverity': 'شدت',
+  'discovery.riskLikelihood': 'احتمال',
+  'discovery.riskMitigation': 'برنامه کاهش ریسک / جایگزین',
+  'discovery.riskDependencyOwner': 'مالک وابستگی',
+  'discovery.addRisk': 'افزودن ریسک یا وابستگی',
+  'discovery.noRisks': 'هنوز ریسک یا وابستگی بیرونی ثبت نشده است.',
+
+  // Validation & Approval
+  'discovery.validationHeading': 'اعتبارسنجی هدف کسب‌وکار',
+  'discovery.runValidation': 'اجرای اعتبارسنجی',
+  'discovery.validating': 'در حال اعتبارسنجی…',
+  'discovery.validationAiToggle': 'شامل بازبینی تحلیلی هوش ارشد باشد',
+  'discovery.validationStatus.incomplete': 'ناقص — دارای نواقص مسدودکننده',
+  'discovery.validationStatus.needs_attention': 'نیازمند بررسی بیشتر',
+  'discovery.validationStatus.ready_for_approval': 'آماده تایید انسانی',
+  'discovery.validationStatus.validated': 'اعتبارسنجی و تایید شده',
+  'discovery.validationChecksSummary': '{{passed}} از {{total}} معیار برآورده شده',
+  'discovery.missingInfoHeading': 'اطلاعات ناقص',
+  'discovery.conflictsHeading': 'موارد متناقض یا تاییدنشده',
+  'discovery.improvementsHeading': 'پیشنهادهای بهبود',
+  'discovery.unresolvedQuestionsHeading': 'پرسش‌های بی‌پاسخ',
+  'discovery.noValidationYet':
+    'برای بررسی شفافیت مسئله، سنجش‌پذیری، پوشش ذی‌نفعان، فرضیات، ریسک‌ها و سازگاری درونی، اعتبارسنجی را اجرا کنید.',
+  'discovery.previewHeading': 'خلاصه هدف کسب‌وکار و آمادگی M4',
+  'discovery.approvalNotesLabel': 'یادداشت تایید (اختیاری)',
+  'discovery.approvalNotesPlaceholder': 'توضیح تاییدکننده را برای تاریخچه نسخه ثبت کنید…',
+  'discovery.approvedByLabel': 'نام تاییدکننده (اختیاری)',
+  'discovery.approvedByPlaceholder': 'مثال: مدیر عملیات',
+  'discovery.approveButton': 'تایید نهایی هدف کسب‌وکار',
+  'discovery.approving': 'در حال تایید…',
+  'discovery.approvedBanner': 'هدف کسب‌وکار نسخه {{version}} در تاریخ {{date}} تایید و قفل شد و برای مرحله مشاوره و طرح کلان (M4) آماده است.',
+  'discovery.m4HandoffHeading': 'خروجی استاندارد مرحله M4 (مشاوره و طرح کلان)',
+  'discovery.m4HandoffReady': 'قرارداد داده تاییدشده برای مصرف در مرحله M4 آماده است.',
+  'discovery.m4HandoffNotReady': 'برای فعال‌سازی خروجی مرحله M4، ابتدا هدف کسب‌وکار را اعتبارسنجی و تایید کنید.',
+  'discovery.inspectHandoff': 'مشاهده ساختار خروجی M4',
+  'discovery.hideHandoff': 'بستن ساختار خروجی',
+
+  // Versions
+  'discovery.versionsHeading': 'تاریخچه نسخه‌های هدف کسب‌وکار',
+  'discovery.noVersions': 'هنوز نسخه تاییدشده‌ای ثبت نشده است. تایید هدف کسب‌وکار یک نسخه تغییرناپذیر ذخیره می‌کند.',
+  'discovery.versionApprovedAt': 'تاییدشده در {{date}}',
+
+  // Chief AI Discovery Companion
+  'discovery.assistHeading': 'همکار اکتشاف هوش ارشد',
+  'discovery.assistSubtitle': 'تحلیل زمینه‌مند و استخراج ساختاریافته',
+  'discovery.assistQuickClarify': 'رفع ابهام‌ها',
+  'discovery.assistQuickMetrics': 'پیشنهاد معیار',
+  'discovery.assistQuickStakeholders': 'بررسی ذی‌نفعان',
+  'discovery.assistQuickConflicts': 'یافتن تناقض‌ها',
+  'discovery.assistPromptClarify': 'پروژه اکتشاف فعلی من را بررسی کن و مهم‌ترین پرسش‌های شفاف‌ساز برای تکمیل بخش‌های ناقص هدف کسب‌وکار را بپرس.',
+  'discovery.assistPromptMetrics': 'بر اساس بیان مسئله و نتایج مورد انتظار فعلی، معیارهای کلیدی عملکرد (با واحد، خط مبنا و بازه زمانی) پیشنهاد بده.',
+  'discovery.assistPromptStakeholders': 'ذی‌نفعان احتمالی، حامیان تصمیم و محدودیت‌های عملیاتی مرتبط با این هدف کسب‌وکار را پیشنهاد بده.',
+  'discovery.assistPromptConflicts': 'هدف، محدودیت‌ها، ریسک‌ها و فرضیات فعلی را برای یافتن تناقض‌های احتمالی یا فرضیات بررسی‌نشده تحلیل کن.',
+  'discovery.assistPlaceholder': 'درباره اهداف، گلوگاه‌ها یا محدودیت‌ها با هوش ارشد گفت‌وگو کنید…',
+  'discovery.assistSend': 'ارسال',
+  'discovery.assistStop': 'توقف',
+  'discovery.extractSuggestions': 'استخراج پیشنهادها',
+  'discovery.extracting': 'در حال استخراج…',
+  'discovery.suggestionsHeading': 'پیشنهادهای در انتظار بررسی ({{count}})',
+  'discovery.suggestionsEmpty': 'پیشنهاد در انتظاری وجود ندارد. با هوش ارشد گفت‌وگو کنید یا دکمه «استخراج پیشنهادها» را بزنید.',
+  'discovery.acceptAsFact': 'پذیرش به‌عنوان واقعیت',
+  'discovery.acceptAsAssumption': 'پذیرش به‌عنوان فرضیه',
+  'discovery.dismissSuggestion': 'رد کردن',
+  'discovery.editSuggestionValue': 'ویرایش پیش از پذیرش',
+  'discovery.removeItem': 'حذف',
+  'discovery.saveItem': 'ذخیره',
 };

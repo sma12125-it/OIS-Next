@@ -2,6 +2,7 @@ import {
   AiProvidersSettingsResponseSchema,
   ChiefAiApiErrorResponseSchema,
   DeleteAiProviderConfigResponseSchema,
+  DiscoverAiProviderModelsResponseSchema,
   RotateEncryptionKeysResponseSchema,
   SaveAiProviderConfigResponseSchema,
   SelectActiveAiProviderResponseSchema,
@@ -10,6 +11,7 @@ import {
   type AiProvidersSettingsResponse,
   type ConfigurableAiProviderId,
   type DeleteAiProviderConfigResponse,
+  type DiscoverAiProviderModelsResponse,
   type RotateEncryptionKeysResponse,
   type SaveAiProviderConfigRequest,
   type SaveAiProviderConfigResponse,
@@ -41,6 +43,10 @@ export class AiSettingsClientError extends Error {
 
 export interface AiSettingsClient {
   fetchSettings(): Promise<AiProvidersSettingsResponse>;
+  discoverProviderModels(
+    provider: ConfigurableAiProviderId,
+    signal?: AbortSignal,
+  ): Promise<DiscoverAiProviderModelsResponse>;
   saveProviderConfig(
     provider: ConfigurableAiProviderId,
     input: SaveAiProviderConfigRequest,
@@ -105,6 +111,17 @@ export function createAiSettingsClient(basePath: string = BASE_PATH): AiSettings
   return {
     async fetchSettings(): Promise<AiProvidersSettingsResponse> {
       return requestJson(basePath, { method: 'GET' }, AiProvidersSettingsResponseSchema);
+    },
+
+    async discoverProviderModels(
+      provider: ConfigurableAiProviderId,
+      signal?: AbortSignal,
+    ): Promise<DiscoverAiProviderModelsResponse> {
+      return requestJson(
+        `${basePath}/${encodeURIComponent(provider)}/models`,
+        { method: 'GET', signal },
+        DiscoverAiProviderModelsResponseSchema,
+      );
     },
 
     async saveProviderConfig(

@@ -4,6 +4,7 @@ import {
   ChiefAiApiErrorResponseSchema,
   ConfigurableAiProviderIdSchema,
   DeleteAiProviderConfigResponseSchema,
+  DiscoverAiProviderModelsResponseSchema,
   RotateEncryptionKeysResponseSchema,
   SaveAiProviderConfigRequestSchema,
   SaveAiProviderConfigResponseSchema,
@@ -139,6 +140,33 @@ export function createAiSettingsRouter(service: AiSettingsService): Router {
       res.status(200).json(DeleteAiProviderConfigResponseSchema.parse(result));
     } catch (error) {
       handleSettingsError(res, error);
+    }
+  });
+
+  router.get('/:provider/models', async (req, res) => {
+    const provider = parseConfigurableProviderParam(req, res);
+    if (!provider) {
+      return;
+    }
+
+    const abortController = new AbortController();
+    const onClose = (): void => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    };
+    res.on('close', onClose);
+
+    try {
+      const result = await service.discoverModels(provider, abortController.signal);
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).json(DiscoverAiProviderModelsResponseSchema.parse(result));
+    } catch (error) {
+      if (!res.writableEnded) {
+        handleSettingsError(res, error);
+      }
+    } finally {
+      res.off('close', onClose);
     }
   });
 

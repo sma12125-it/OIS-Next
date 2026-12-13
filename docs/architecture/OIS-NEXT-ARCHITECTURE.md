@@ -334,6 +334,8 @@ The architecture must allow local, remote, and cloud AI providers to be introduc
 
 Runtime provider selection and encrypted provider credentials (for Gemini, Ollama, and OpenAI-compatible endpoints, alongside explicit development/testing `mock` mode) are managed in backend Settings storage and resolved dynamically by the AI Gateway without requiring server restarts. Selected live providers must never silently fall back to `mock` mode when credentials are missing or invalid.
 
+Live provider model discovery (such as retrieving available Google Gemini models via server-side REST calls with `x-goog-api-key` authentication) and model capability validation remain encapsulated inside the respective provider adapter and backend Settings service; `ChiefAiService` and shared domain contracts remain vendor-neutral, and unavailable/incompatible models are rejected rather than silently substituted.
+
 When configuring **Ollama** in Cloud, On-Premises, or Hybrid deployments, the configured Base URL resolves from the **backend application host**, not from the user's browser; remote deployments targeting a local Ollama instance must expose Ollama on a backend-reachable network address.
 
 Advanced capabilities such as failover, load balancing, caching, and provider health management are future extensions and must be introduced only when required.

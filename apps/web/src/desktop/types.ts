@@ -1,9 +1,9 @@
 import type { ComponentType } from 'react';
 import type { LucideIcon } from 'lucide-react';
 
-export type DesktopAppId = 'chief-ai' | 'system-status' | 'settings';
+export type DesktopAppId = 'discovery' | 'chief-ai' | 'system-status' | 'settings';
 
-export type DesktopAppCategory = 'Intelligence' | 'Operations' | 'Preferences';
+export type DesktopAppCategory = 'Strategy' | 'Intelligence' | 'Operations' | 'Preferences';
 
 export interface WindowSize {
   width: number;

@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   Eye,
@@ -7,14 +8,17 @@ import {
   KeyRound,
   RefreshCw,
   RotateCcw,
+  Search,
   ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import type {
   AiProviderConfigSummary,
   AiProviderId,
+  AiProviderModelInfo,
   AiProvidersSettingsResponse,
   ConfigurableAiProviderId,
+  DiscoverAiProviderModelsResponse,
 } from '@ois/contracts';
 import {
   KeyValueRow,
@@ -35,6 +39,8 @@ export interface SettingsAppProps {
   aiSettingsClient?: AiSettingsClient;
   initialAiSettings?: AiProvidersSettingsResponse | null;
   skipAiSettingsFetch?: boolean;
+  initialGeminiModels?: DiscoverAiProviderModelsResponse | null;
+  defaultGeminiPickerOpen?: boolean;
 }
 
 interface ProviderFormState {
@@ -52,8 +58,13 @@ interface ProviderFormState {
   feedback: { tone: 'nominal' | 'critical'; message: string } | null;
 }
 
-const PROVIDER_MODEL_SUGGESTIONS: Record<ConfigurableAiProviderId, readonly string[]> = {
-  gemini: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+interface GeminiDiscoveryState {
+  status: 'idle' | 'loading' | 'loaded' | 'error';
+  data: DiscoverAiProviderModelsResponse | null;
+  error: string | null;
+}
+
+const NON_GEMINI_MODEL_SUGGESTIONS: Record<'openai' | 'ollama', readonly string[]> = {
   openai: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o'],
   ollama: ['llama3.1', 'qwen2.5:14b', 'mistral'],
 };
@@ -70,13 +81,51 @@ const PROVIDER_DESC_KEYS: Record<ConfigurableAiProviderId, TranslationKey> = {
   ollama: 'settings.provider.ollama.desc',
 };
 
+export function findGeminiModelBySelection(
+  models: readonly AiProviderModelInfo[],
+  selectedModel: string,
+): AiProviderModelInfo | undefined {
+  const trimmed = selectedModel.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const exact = models.find((m) => m.id === trimmed);
+  if (exact) {
+    return exact;
+  }
+  if (!trimmed.startsWith('models/')) {
+    return models.find((m) => m.id === `models/${trimmed}`);
+  }
+  return undefined;
+}
+
+export function filterCompatibleGeminiModels(
+  models: readonly AiProviderModelInfo[],
+  query: string,
+): AiProviderModelInfo[] {
+  const normalized = query.trim().toLowerCase();
+  const compatible = models.filter((m) => m.compatible);
+  if (!normalized) {
+    return compatible;
+  }
+  return compatible.filter(
+    (m) =>
+      m.id.toLowerCase().includes(normalized) ||
+      m.displayName.toLowerCase().includes(normalized) ||
+      (m.description?.toLowerCase().includes(normalized) ?? false),
+  );
+}
+
 function buildInitialFormState(summary: AiProviderConfigSummary): ProviderFormState {
   return {
     enabled: summary.enabled,
     apiKey: '',
     showApiKey: false,
     clearApiKey: false,
-    model: summary.model ?? summary.effectiveModel,
+    model:
+      summary.provider === 'gemini'
+        ? (summary.model ?? '')
+        : (summary.model ?? summary.effectiveModel),
     baseUrl:
       summary.baseUrl ??
       (summary.provider === 'ollama' ? summary.effectiveBaseUrl : ''),
@@ -93,6 +142,8 @@ export function SettingsApp({
   aiSettingsClient = defaultAiSettingsClient,
   initialAiSettings = null,
   skipAiSettingsFetch = false,
+  initialGeminiModels = null,
+  defaultGeminiPickerOpen = false,
 }: SettingsAppProps) {
   const { locale, dir, setLocale, t, formatNumber, formatDateTime, translateError } =
     useTranslation();
@@ -113,6 +164,15 @@ export function SettingsApp({
     tone: 'nominal' | 'critical';
     message: string;
   } | null>(null);
+
+  const [geminiDiscovery, setGeminiDiscovery] = useState<GeminiDiscoveryState>(() => ({
+    status: initialGeminiModels ? 'loaded' : 'idle',
+    data: initialGeminiModels,
+    error: null,
+  }));
+  const [geminiSearch, setGeminiSearch] = useState<string>('');
+  const [isGeminiPickerOpen, setIsGeminiPickerOpen] = useState<boolean>(defaultGeminiPickerOpen);
+  const [showIncompatibleGemini, setShowIncompatibleGemini] = useState<boolean>(false);
 
   const [forms, setForms] = useState<Record<ConfigurableAiProviderId, ProviderFormState>>(() => {
     const map = {} as Record<ConfigurableAiProviderId, ProviderFormState>;
@@ -136,6 +196,54 @@ export function SettingsApp({
     });
   }, []);
 
+  const loadGeminiModels = useCallback(
+    async (options?: { hasKeyOverride?: boolean; currentModelOverride?: string }) => {
+      const geminiSummary = aiSettings?.providers.find((p) => p.provider === 'gemini');
+      const hasKey =
+        options?.hasKeyOverride ??
+        Boolean(geminiSummary?.hasStoredApiKey || geminiSummary?.hasEnvApiKey);
+
+      if (!hasKey) {
+        setGeminiDiscovery((prev) => ({
+          status: 'error',
+          data: prev.data,
+          error: t('settings.provider.geminiKeyRequiredHint'),
+        }));
+        return;
+      }
+
+      setGeminiDiscovery((prev) => ({
+        status: 'loading',
+        data: prev.data,
+        error: null,
+      }));
+
+      try {
+        const result = await aiSettingsClient.discoverProviderModels('gemini');
+        setGeminiDiscovery({
+          status: 'loaded',
+          data: result,
+          error: null,
+        });
+        const currentModel = options?.currentModelOverride ?? forms.gemini?.model ?? '';
+        if (!currentModel.trim()) {
+          setIsGeminiPickerOpen(true);
+        }
+      } catch (error) {
+        const message =
+          error instanceof AiSettingsClientError
+            ? translateError(error.code, error.message)
+            : t('errors.provider_unavailable');
+        setGeminiDiscovery((prev) => ({
+          status: 'error',
+          data: prev.data,
+          error: message,
+        }));
+      }
+    },
+    [aiSettings, aiSettingsClient, forms.gemini?.model, t, translateError],
+  );
+
   const loadAiSettings = useCallback(async () => {
     setIsLoadingAi(true);
     setAiLoadError(null);
@@ -143,22 +251,43 @@ export function SettingsApp({
       const next = await aiSettingsClient.fetchSettings();
       setAiSettings(next);
       syncFormsFromResponse(next);
+      return next;
     } catch (error) {
       if (error instanceof AiSettingsClientError) {
         setAiLoadError(translateError(error.code, error.message));
       } else {
         setAiLoadError(t('errors.provider_unavailable'));
       }
+      return null;
     } finally {
       setIsLoadingAi(false);
     }
   }, [aiSettingsClient, syncFormsFromResponse, t, translateError]);
 
   useEffect(() => {
-    if (!skipAiSettingsFetch) {
-      void loadAiSettings();
+    if (skipAiSettingsFetch) {
+      return;
     }
-  }, [skipAiSettingsFetch, loadAiSettings]);
+    let cancelled = false;
+    void (async () => {
+      const next = await loadAiSettings();
+      if (cancelled || !next) {
+        return;
+      }
+      const geminiSummary = next.providers.find((p) => p.provider === 'gemini');
+      if (geminiSummary && (geminiSummary.hasStoredApiKey || geminiSummary.hasEnvApiKey)) {
+        await loadGeminiModels({
+          hasKeyOverride: true,
+          currentModelOverride: geminiSummary.model ?? '',
+        });
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Run initial fetch once on mount when skipAiSettingsFetch is false
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [skipAiSettingsFetch]);
 
   const updateForm = (
     provider: ConfigurableAiProviderId,
@@ -243,10 +372,29 @@ export function SettingsApp({
       return;
     }
 
+    if (
+      provider === 'gemini' &&
+      !form.clearApiKey &&
+      form.model.trim().length > 0 &&
+      geminiDiscovery.status === 'loaded' &&
+      geminiDiscovery.data
+    ) {
+      const matched = findGeminiModelBySelection(geminiDiscovery.data.models, form.model);
+      if (!matched || !matched.compatible) {
+        updateForm(provider, {
+          feedback: {
+            tone: 'critical',
+            message: t('settings.provider.geminiSelectedValidationRequired'),
+          },
+        });
+        return;
+      }
+    }
+
     updateForm(provider, { isSaving: true, feedback: null, confirmClear: false });
 
     try {
-      await aiSettingsClient.saveProviderConfig(provider, {
+      const saved = await aiSettingsClient.saveProviderConfig(provider, {
         enabled: form.enabled,
         model: form.model.trim() || null,
         baseUrl: form.baseUrl.trim() || null,
@@ -269,6 +417,18 @@ export function SettingsApp({
           }),
         },
       });
+
+      if (provider === 'gemini') {
+        if (form.clearApiKey && !saved.provider.hasEnvApiKey) {
+          setGeminiDiscovery({ status: 'idle', data: null, error: null });
+          setIsGeminiPickerOpen(false);
+        } else if (saved.provider.hasStoredApiKey || saved.provider.hasEnvApiKey) {
+          await loadGeminiModels({
+            hasKeyOverride: true,
+            currentModelOverride: saved.provider.model ?? '',
+          });
+        }
+      }
     } catch (error) {
       updateForm(provider, {
         isSaving: false,
@@ -295,6 +455,30 @@ export function SettingsApp({
         feedback: { tone: 'critical', message: validationError },
       });
       return;
+    }
+
+    if (provider === 'gemini') {
+      if (!form.model.trim()) {
+        updateForm(provider, {
+          feedback: {
+            tone: 'critical',
+            message: t('settings.provider.geminiSelectedValidationRequired'),
+          },
+        });
+        return;
+      }
+      if (geminiDiscovery.status === 'loaded' && geminiDiscovery.data) {
+        const matched = findGeminiModelBySelection(geminiDiscovery.data.models, form.model);
+        if (!matched || !matched.compatible) {
+          updateForm(provider, {
+            feedback: {
+              tone: 'critical',
+              message: t('settings.provider.geminiSelectedValidationRequired'),
+            },
+          });
+          return;
+        }
+      }
     }
 
     updateForm(provider, { isTesting: true, feedback: null });
@@ -348,8 +532,12 @@ export function SettingsApp({
     updateForm(provider, { isClearing: true, feedback: null, confirmClear: false });
 
     try {
-      await aiSettingsClient.deleteProviderConfig(provider);
+      const cleared = await aiSettingsClient.deleteProviderConfig(provider);
       await loadAiSettings();
+      if (provider === 'gemini' && !cleared.summary.hasEnvApiKey) {
+        setGeminiDiscovery({ status: 'idle', data: null, error: null });
+        setIsGeminiPickerOpen(false);
+      }
       updateForm(provider, {
         isClearing: false,
         feedback: {
@@ -398,6 +586,24 @@ export function SettingsApp({
       setIsRotatingKeys(false);
     }
   };
+
+  const compatibleGeminiModels = useMemo(
+    () =>
+      geminiDiscovery.data
+        ? filterCompatibleGeminiModels(geminiDiscovery.data.models, geminiSearch)
+        : [],
+    [geminiDiscovery.data, geminiSearch],
+  );
+
+  const allCompatibleGeminiCount = useMemo(
+    () => geminiDiscovery.data?.models.filter((m) => m.compatible).length ?? 0,
+    [geminiDiscovery.data],
+  );
+
+  const incompatibleGeminiModels = useMemo(
+    () => geminiDiscovery.data?.models.filter((m) => !m.compatible) ?? [],
+    [geminiDiscovery.data],
+  );
 
   const isPersistenceConnected = aiSettings?.persistence.status === 'connected';
   const encryption = aiSettings?.encryption;
@@ -755,6 +961,20 @@ export function SettingsApp({
                 const provider = summary.provider;
                 const form = forms[provider] ?? buildInitialFormState(summary);
                 const isOllama = provider === 'ollama';
+                const isGemini = provider === 'gemini';
+                const hasGeminiSavedOrEnvKey =
+                  summary.hasStoredApiKey || summary.hasEnvApiKey;
+
+                const matchedGeminiModel =
+                  isGemini && geminiDiscovery.data
+                    ? findGeminiModelBySelection(geminiDiscovery.data.models, form.model)
+                    : undefined;
+
+                const isSavedGeminiModelUnavailable =
+                  isGemini &&
+                  geminiDiscovery.status === 'loaded' &&
+                  form.model.trim().length > 0 &&
+                  (!matchedGeminiModel || !matchedGeminiModel.compatible);
 
                 const credentialSourceText =
                   summary.credentialSource === 'stored'
@@ -891,30 +1111,334 @@ export function SettingsApp({
                         )}
                       </div>
 
-                      {/* Model Selection / Identifier */}
-                      <div className="space-y-1.5">
-                        <label
-                          htmlFor={`ai-model-${provider}`}
-                          className="block text-xs font-medium text-ois-text"
-                        >
-                          {t('settings.provider.modelLabel')}
-                        </label>
-                        <input
-                          id={`ai-model-${provider}`}
-                          type="text"
-                          dir="ltr"
-                          list={`ai-models-list-${provider}`}
-                          value={form.model}
-                          onChange={(e) => updateForm(provider, { model: e.target.value })}
-                          placeholder={summary.effectiveModel}
-                          className="w-full rounded-md border border-ois-border bg-ois-surface-subtle px-3 py-1.5 text-xs font-mono text-ois-text placeholder:text-ois-text-muted focus-visible:outline-2 focus-visible:outline-ois-focus-ring"
-                        />
-                        <datalist id={`ai-models-list-${provider}`}>
-                          {PROVIDER_MODEL_SUGGESTIONS[provider].map((modelId) => (
-                            <option key={modelId} value={modelId} />
-                          ))}
-                        </datalist>
-                      </div>
+                      {/* Model Selection: Live Discovery Dropdown for Gemini; Text Input for OpenAI/Ollama */}
+                      {isGemini ? (
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="block text-xs font-medium text-ois-text">
+                              {t('settings.provider.modelLabel')}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={
+                                !hasGeminiSavedOrEnvKey ||
+                                geminiDiscovery.status === 'loading'
+                              }
+                              onClick={() => void loadGeminiModels()}
+                              className="inline-flex min-h-[28px] items-center gap-1.5 rounded-md border border-ois-border bg-ois-surface-subtle px-2.5 py-1 text-[11px] font-medium text-ois-text transition-colors hover:bg-ois-surface-hover disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ois-focus-ring"
+                            >
+                              <RefreshCw
+                                className={`h-3 w-3 shrink-0 ${
+                                  geminiDiscovery.status === 'loading'
+                                    ? 'motion-safe:animate-spin'
+                                    : ''
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {geminiDiscovery.status === 'loading'
+                                  ? t('settings.provider.geminiLoadingModels')
+                                  : geminiDiscovery.data
+                                    ? t('settings.provider.geminiRefreshModels')
+                                    : t('settings.provider.geminiFetchModels')}
+                              </span>
+                            </button>
+                          </div>
+
+                          {!hasGeminiSavedOrEnvKey && (
+                            <p className="rounded-md border border-ois-border bg-ois-surface-subtle p-2.5 text-xs leading-relaxed text-ois-text-secondary">
+                              {t('settings.provider.geminiKeyRequiredHint')}
+                            </p>
+                          )}
+
+                          {geminiDiscovery.status === 'error' && geminiDiscovery.error && (
+                            <div className="rounded-md border border-ois-status-critical-border bg-ois-surface-subtle p-2.5">
+                              <StatusIndicator tone="critical" label={geminiDiscovery.error} />
+                            </div>
+                          )}
+
+                          {isSavedGeminiModelUnavailable && (
+                            <div className="flex items-start gap-2 rounded-md border border-ois-status-critical-border bg-ois-surface-subtle p-2.5 text-xs text-ois-text">
+                              <AlertTriangle
+                                className="h-4 w-4 shrink-0 text-ois-status-critical mt-0.5"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                {t('settings.provider.geminiSavedModelUnavailable', {
+                                  model: form.model,
+                                })}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Currently selected/saved model card */}
+                          <div className="rounded-md border border-ois-border bg-ois-surface-subtle p-2.5 space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                {form.model ? (
+                                  <>
+                                    <div className="text-xs font-semibold text-ois-text truncate">
+                                      {matchedGeminiModel?.displayName ?? form.model}
+                                    </div>
+                                    <div
+                                      dir="ltr"
+                                      className="text-[11px] font-mono text-ois-text-muted truncate"
+                                    >
+                                      {matchedGeminiModel?.id ?? form.model}
+                                    </div>
+                                  </>
+                                ) : (
+                                  <div className="text-xs text-ois-text-muted">
+                                    {hasGeminiSavedOrEnvKey && !geminiDiscovery.data
+                                      ? t('settings.provider.geminiFetchHint')
+                                      : t('settings.provider.geminiSelectPlaceholder')}
+                                  </div>
+                                )}
+                              </div>
+
+                              {geminiDiscovery.data && (
+                                <button
+                                  type="button"
+                                  aria-expanded={isGeminiPickerOpen}
+                                  onClick={() =>
+                                    setIsGeminiPickerOpen((prev) => !prev)
+                                  }
+                                  className="inline-flex min-h-[28px] shrink-0 items-center gap-1 rounded border border-ois-border bg-ois-surface px-2 py-1 text-[11px] font-medium text-ois-text hover:bg-ois-surface-hover focus-visible:outline-2 focus-visible:outline-ois-focus-ring"
+                                >
+                                  <span>
+                                    {isGeminiPickerOpen
+                                      ? t('settings.provider.geminiClosePicker')
+                                      : t('settings.provider.geminiChangeModel')}
+                                  </span>
+                                  <ChevronDown
+                                    className={`h-3 w-3 transition-transform ${
+                                      isGeminiPickerOpen ? 'rotate-180' : ''
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              )}
+                            </div>
+
+                            {matchedGeminiModel && (
+                              <div className="pt-2 border-t border-ois-border-subtle space-y-1.5 text-[11px]">
+                                {matchedGeminiModel.description && (
+                                  <p className="text-ois-text-secondary leading-relaxed line-clamp-2">
+                                    {matchedGeminiModel.description}
+                                  </p>
+                                )}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {matchedGeminiModel.supportedMethods.map((method) => (
+                                    <span
+                                      key={method}
+                                      dir="ltr"
+                                      className="rounded border border-ois-border bg-ois-surface px-1.5 py-0.5 font-mono text-[10px] text-ois-text-secondary"
+                                    >
+                                      {method}
+                                    </span>
+                                  ))}
+                                  {matchedGeminiModel.compatible && (
+                                    <span className="rounded border border-ois-border bg-ois-surface px-1.5 py-0.5 text-[10px] font-medium text-ois-text">
+                                      {t('settings.provider.geminiStreamingBadge')}
+                                    </span>
+                                  )}
+                                </div>
+                                {(matchedGeminiModel.inputTokenLimit !== null ||
+                                  matchedGeminiModel.outputTokenLimit !== null) && (
+                                  <div className="flex flex-wrap items-center gap-3 text-ois-text-muted">
+                                    <span className="font-medium text-ois-text-secondary">
+                                      {t('settings.provider.geminiTokenLimitsLabel')}:
+                                    </span>
+                                    {matchedGeminiModel.inputTokenLimit !== null && (
+                                      <span>
+                                        {t('settings.provider.geminiInputTokens', {
+                                          count: formatNumber(
+                                            matchedGeminiModel.inputTokenLimit,
+                                          ),
+                                        })}
+                                      </span>
+                                    )}
+                                    {matchedGeminiModel.outputTokenLimit !== null && (
+                                      <span>
+                                        {t('settings.provider.geminiOutputTokens', {
+                                          count: formatNumber(
+                                            matchedGeminiModel.outputTokenLimit,
+                                          ),
+                                        })}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Searchable Live Model Dropdown */}
+                          {geminiDiscovery.data && isGeminiPickerOpen && (
+                            <div className="rounded-md border border-ois-border bg-ois-surface p-2.5 space-y-2">
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-ois-text-muted">
+                                <span>
+                                  {t('settings.provider.geminiCompatibleCount', {
+                                    count: formatNumber(allCompatibleGeminiCount),
+                                  })}
+                                </span>
+                              </div>
+
+                              <div className="relative">
+                                <Search
+                                  className="pointer-events-none absolute top-1/2 start-2.5 h-3.5 w-3.5 -translate-y-1/2 text-ois-text-muted"
+                                  aria-hidden="true"
+                                />
+                                <input
+                                  type="search"
+                                  value={geminiSearch}
+                                  onChange={(e) => setGeminiSearch(e.target.value)}
+                                  placeholder={t('settings.provider.geminiSearchPlaceholder')}
+                                  aria-label={t('settings.provider.geminiSearchPlaceholder')}
+                                  className="w-full rounded-md border border-ois-border bg-ois-surface-subtle ps-8 pe-3 py-1.5 text-xs text-ois-text placeholder:text-ois-text-muted focus-visible:outline-2 focus-visible:outline-ois-focus-ring"
+                                />
+                              </div>
+
+                              {allCompatibleGeminiCount === 0 ? (
+                                <p className="py-2 text-xs text-ois-text-muted">
+                                  {t('settings.provider.geminiNoCompatible')}
+                                </p>
+                              ) : compatibleGeminiModels.length === 0 ? (
+                                <p className="py-2 text-xs text-ois-text-muted">
+                                  {t('settings.provider.geminiNoMatches')}
+                                </p>
+                              ) : (
+                                <div
+                                  role="listbox"
+                                  aria-label={t('settings.provider.modelLabel')}
+                                  className="max-h-52 overflow-y-auto space-y-1 pe-0.5"
+                                >
+                                  {compatibleGeminiModels.map((modelItem) => {
+                                    const isSelected =
+                                      matchedGeminiModel?.id === modelItem.id ||
+                                      form.model.trim() === modelItem.id;
+                                    return (
+                                      <button
+                                        key={modelItem.id}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={isSelected}
+                                        onClick={() => {
+                                          updateForm('gemini', {
+                                            model: modelItem.id,
+                                            feedback: null,
+                                          });
+                                          setIsGeminiPickerOpen(false);
+                                        }}
+                                        className={`w-full rounded-md border p-2 text-start transition-colors focus-visible:outline-2 focus-visible:outline-ois-focus-ring ${
+                                          isSelected
+                                            ? 'border-ois-accent bg-ois-surface-subtle'
+                                            : 'border-transparent hover:border-ois-border hover:bg-ois-surface-subtle'
+                                        }`}
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="text-xs font-medium text-ois-text truncate">
+                                            {modelItem.displayName}
+                                          </span>
+                                          {isSelected && (
+                                            <Check
+                                              className="h-3.5 w-3.5 shrink-0 text-ois-accent"
+                                              aria-hidden="true"
+                                            />
+                                          )}
+                                        </div>
+                                        <div className="mt-0.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ois-text-muted">
+                                          <span dir="ltr" className="font-mono truncate">
+                                            {modelItem.id}
+                                          </span>
+                                          {modelItem.inputTokenLimit !== null && (
+                                            <span>
+                                              {t('settings.provider.geminiInputTokens', {
+                                                count: formatNumber(
+                                                  modelItem.inputTokenLimit,
+                                                ),
+                                              })}
+                                            </span>
+                                          )}
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {incompatibleGeminiModels.length > 0 && (
+                                <div className="pt-2 border-t border-ois-border-subtle space-y-1.5">
+                                  <button
+                                    type="button"
+                                    aria-expanded={showIncompatibleGemini}
+                                    onClick={() =>
+                                      setShowIncompatibleGemini((prev) => !prev)
+                                    }
+                                    className="inline-flex items-center gap-1 text-[11px] font-medium text-ois-text-muted hover:text-ois-text"
+                                  >
+                                    <ChevronDown
+                                      className={`h-3 w-3 transition-transform ${
+                                        showIncompatibleGemini ? 'rotate-180' : ''
+                                      }`}
+                                      aria-hidden="true"
+                                    />
+                                    <span>
+                                      {t('settings.provider.geminiIncompatibleToggle', {
+                                        count: formatNumber(incompatibleGeminiModels.length),
+                                      })}
+                                    </span>
+                                  </button>
+
+                                  {showIncompatibleGemini && (
+                                    <ul className="space-y-1 max-h-32 overflow-y-auto">
+                                      {incompatibleGeminiModels.map((item) => (
+                                        <li
+                                          key={item.id}
+                                          className="rounded border border-ois-border-subtle bg-ois-surface-subtle px-2 py-1.5 text-[11px] text-ois-text-muted"
+                                        >
+                                          <div dir="ltr" className="font-mono text-ois-text-secondary truncate">
+                                            {item.id}
+                                          </div>
+                                          {item.incompatibilityReason && (
+                                            <div className="mt-0.5">
+                                              {item.incompatibilityReason}
+                                            </div>
+                                          )}
+                                        </li>
+                                      ))}
+                                    </ul>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <label
+                            htmlFor={`ai-model-${provider}`}
+                            className="block text-xs font-medium text-ois-text"
+                          >
+                            {t('settings.provider.modelLabel')}
+                          </label>
+                          <input
+                            id={`ai-model-${provider}`}
+                            type="text"
+                            dir="ltr"
+                            list={`ai-models-list-${provider}`}
+                            value={form.model}
+                            onChange={(e) => updateForm(provider, { model: e.target.value })}
+                            placeholder={summary.effectiveModel}
+                            className="w-full rounded-md border border-ois-border bg-ois-surface-subtle px-3 py-1.5 text-xs font-mono text-ois-text placeholder:text-ois-text-muted focus-visible:outline-2 focus-visible:outline-ois-focus-ring"
+                          />
+                          <datalist id={`ai-models-list-${provider}`}>
+                            {NON_GEMINI_MODEL_SUGGESTIONS[provider].map((modelId) => (
+                              <option key={modelId} value={modelId} />
+                            ))}
+                          </datalist>
+                        </div>
+                      )}
 
                       {/* Base URL (always visible for Ollama; progressive disclosure for Gemini/OpenAI) */}
                       {!isOllama && (

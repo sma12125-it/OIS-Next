@@ -98,14 +98,27 @@ Move OIS Next from the M2-001 AI Gateway foundation to a functional, persisted, 
 - **Settings UI:** Extended `apps/web/src/apps/settings/SettingsApp.tsx` and added `apps/web/src/lib/aiSettingsClient.ts` for **Language & Direction**, **Color Theme**, **General & Environment**, and **AI Providers** (Gemini, Ollama with backend-host network notice, ChatGPT / OpenAI, and Mock dev/test mode).
 - See operational guide: `docs/guides/LOCALIZATION-AND-AI-PROVIDERS.md`.
 
+### 2.8 Gemini Live Model Discovery, Selection & Connection Reliability
+
+- **Root Causes Fixed (`apps/api/src/ai-gateway/adapters/gemini.ts` & `errors.ts`):**
+  - Fixed `models/...` URL double-prefix bug (`buildGeminiModelPath`) so exact Google resource identifiers (`models/gemini-2.5-flash`) target `/v1beta/models/gemini-2.5-flash:generateContent` and `:streamGenerateContent?alt=sse` cleanly without `models%2F...` encoding corruption.
+  - Added `/v1beta` default base URL normalization (`normalizeGeminiBaseUrl`).
+  - Upgraded Gemini HTTP/RPC error classification (`api_key_missing`, `authentication_error` including HTTP 400 `API_KEY_INVALID`, `permission_denied`, `model_not_found`, `model_not_supported`, `rate_limited` vs `quota_exceeded`, `provider_unavailable`, `provider_error`, `timeout`, `aborted`) with secret redaction.
+  - Improved SSE streaming & non-streaming reliability: EOF buffer flush, mid-stream JSON error detection, thinking-part (`thought: true`) filtering, prompt/candidate safety-block error surfacing, and empty response rejection.
+- **Server-Side Discovery & Validation (`apps/api/src/ai-settings/service.ts` & `apps/api/src/routes/ai-settings.ts`):**
+  - Added `listGeminiModels` with `x-goog-api-key` header auth and `nextPageToken` pagination, evaluating `supportedGenerationMethods` (`generateContent`) and excluding specialized non-text models.
+  - Added `GET /api/v1/settings/ai-providers/:provider/models` (`DiscoverAiProviderModelsResponseSchema`), short-TTL server-side model cache, strict model validation on `PUT /api/v1/settings/ai-providers/gemini`, and real minimal `:generateContent` verification on `POST /api/v1/settings/ai-providers/gemini/test`.
+- **Settings UI (`apps/web/src/apps/settings/SettingsApp.tsx`):**
+  - Replaced hardcoded Gemini `<datalist>` suggestions with live model fetching, searchable compatible-model selector, capability/token-limit metadata, separate incompatible-model list, unavailable-saved-model warnings, and full English/Persian translations.
+
 ---
 
 ## 3. Automated Verification Results (2026-12-13)
 
 - `npm --workspace=@ois/contracts test`: **3/3 passed** (`tsx --test src/*.test.ts`).
 - `npm --workspace=@ois/config test`: **6/6 passed** (`tsx --test src/env.test.ts`).
-- `npm --workspace=@ois/api test`: **26/26 passed across 9 suites** (`tsx --test src/ai-gateway/*.test.ts src/chief-ai/*.test.ts src/ai-settings/*.test.ts`).
-- `npm --workspace=@ois/web test`: **30/30 passed across 8 suites** (`tsx --test src/desktop/*.test.ts src/apps/chief-ai/*.test.ts src/i18n/*.test.ts src/apps/settings/*.test.ts`).
+- `npm --workspace=@ois/api test`: **31/31 passed across 10 suites** (`tsx --test src/ai-gateway/*.test.ts src/chief-ai/*.test.ts src/ai-settings/*.test.ts`).
+- `npm --workspace=@ois/web test`: **32/32 passed across 8 suites** (`tsx --test src/desktop/*.test.ts src/apps/chief-ai/*.test.ts src/i18n/*.test.ts src/apps/settings/*.test.ts`).
 - `npm run lint`: **exit 0** (root `tsc --noEmit` + `@ois/contracts`, `@ois/config`, `@ois/ui`, `@ois/api`, `@ois/web` typechecks).
 - `npm run build`: **exit 0** (`vite build`).
 - `prisma validate` & `npm run db:generate`: **exit 0** (schema validated and Prisma Client `6.19.3` regenerated).

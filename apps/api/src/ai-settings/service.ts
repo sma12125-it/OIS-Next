@@ -1,11 +1,14 @@
+import { createHash } from 'node:crypto';
 import { resolveAiGatewayConfig, type ApiEnv } from '@ois/config';
 import type {
   AiProviderConfigSummary,
   AiProviderId,
+  AiProviderModelInfo,
   AiProvidersSettingsResponse,
   ConfigurableAiProviderId,
   DatabaseHealth,
   DeleteAiProviderConfigResponse,
+  DiscoverAiProviderModelsResponse,
   RotateEncryptionKeysResponse,
   SaveAiProviderConfigRequest,
   SaveAiProviderConfigResponse,
@@ -17,7 +20,10 @@ import {
   AiGatewayError,
   createAiGateway,
   createBuiltInAiProviderRegistry,
+  listGeminiModels,
+  normalizeGeminiBaseUrl,
   type AiProviderRegistry,
+  type ListGeminiModelsResult,
 } from '../ai-gateway/index.ts';
 import {
   isPrismaDatabaseConnectivityError,
@@ -94,6 +100,10 @@ export interface ResolvedRuntimeAiEnvironment {
 
 export interface AiSettingsService {
   getSettings(): Promise<AiProvidersSettingsResponse>;
+  discoverModels(
+    provider: ConfigurableAiProviderId,
+    signal?: AbortSignal,
+  ): Promise<DiscoverAiProviderModelsResponse>;
   saveProviderConfig(
     provider: ConfigurableAiProviderId,
     input: SaveAiProviderConfigRequest,
@@ -157,11 +167,73 @@ function normalizeProviderIdFromEnv(raw: string): AiProviderId {
   return 'mock';
 }
 
+const GEMINI_MODEL_CACHE_TTL_MS = 5 * 60_000;
+
+interface GeminiModelCacheEntry {
+  result: ListGeminiModelsResult;
+  expiresAt: number;
+}
+
+function buildGeminiCacheKey(baseUrl: string, apiKey: string): string {
+  const normalizedUrl = normalizeGeminiBaseUrl(baseUrl);
+  const keyDigest = createHash('sha256').update(apiKey).digest('hex').slice(0, 16);
+  return `${normalizedUrl}::${keyDigest}`;
+}
+
+function findGeminiModelMatch(
+  models: readonly AiProviderModelInfo[],
+  requestedModel: string,
+): AiProviderModelInfo | undefined {
+  const trimmed = requestedModel.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const exact = models.find((m) => m.id === trimmed);
+  if (exact) {
+    return exact;
+  }
+
+  if (!trimmed.startsWith('models/')) {
+    return models.find((m) => m.id === `models/${trimmed}`);
+  }
+
+  return undefined;
+}
+
 export function createAiSettingsService(options: CreateAiSettingsServiceOptions): AiSettingsService {
   const registry = options.registry ?? createBuiltInAiProviderRegistry();
   const secretBox = options.secretBox ?? createSecretBoxFromEnv(options.env);
   const checkDb =
     options.checkDatabase ?? (() => checkDatabaseHealth(options.env.DATABASE_URL));
+  const geminiModelCache = new Map<string, GeminiModelCacheEntry>();
+
+  const getOrFetchGeminiModels = async (params: {
+    apiKey: string;
+    baseUrl: string;
+    signal?: AbortSignal;
+    forceRefresh?: boolean;
+  }): Promise<ListGeminiModelsResult> => {
+    const cacheKey = buildGeminiCacheKey(params.baseUrl, params.apiKey);
+    const cached = geminiModelCache.get(cacheKey);
+    if (!params.forceRefresh && cached && cached.expiresAt > Date.now()) {
+      return cached.result;
+    }
+
+    const result = await listGeminiModels({
+      apiKey: params.apiKey,
+      baseUrl: params.baseUrl,
+      signal: params.signal,
+      timeoutMs: Math.min(options.env.AI_TIMEOUT_MS, 12_000),
+    });
+
+    geminiModelCache.set(cacheKey, {
+      result,
+      expiresAt: Date.now() + GEMINI_MODEL_CACHE_TTL_MS,
+    });
+
+    return result;
+  };
 
   const tryResolveRepository = async (): Promise<AiProviderSettingsRepository | null> => {
     if (options.repository !== undefined) {
@@ -440,11 +512,93 @@ export function createAiSettingsService(options: CreateAiSettingsServiceOptions)
       };
     },
 
+    async discoverModels(
+      provider: ConfigurableAiProviderId,
+      signal?: AbortSignal,
+    ): Promise<DiscoverAiProviderModelsResponse> {
+      if (provider !== 'gemini') {
+        throw new AiSettingsServiceError({
+          code: 'invalid_request',
+          message: `Live model discovery is only supported for Gemini (received "${provider}").`,
+          statusCode: 400,
+        });
+      }
+
+      let record: StoredAiProviderRecord | null = null;
+      try {
+        const repo = await tryResolveRepository();
+        if (repo) {
+          record = await repo.getProviderSetting('gemini');
+        }
+      } catch {
+        // Allow environment-configured Gemini API key discovery even if DB is unconfigured
+      }
+
+      const resolved = resolveCredentialsForProvider('gemini', record);
+
+      if (resolved.decryptionError) {
+        throw new AiSettingsServiceError({
+          code: resolved.decryptionError.code,
+          message: redactSecrets(resolved.decryptionError.message),
+          statusCode: resolved.decryptionError.statusCode,
+          cause: resolved.decryptionError,
+        });
+      }
+
+      if (!resolved.apiKey?.trim()) {
+        throw new AiSettingsServiceError({
+          code: 'api_key_missing',
+          message: 'Save your Gemini API key before loading available models.',
+          statusCode: 400,
+        });
+      }
+
+      try {
+        const listResult = await getOrFetchGeminiModels({
+          apiKey: resolved.apiKey.trim(),
+          baseUrl: resolved.baseUrl,
+          signal,
+          forceRefresh: true,
+        });
+
+        return {
+          provider: 'gemini',
+          models: listResult.models,
+          fetchedAt: listResult.fetchedAt,
+          compatibleCount: listResult.compatibleCount,
+          totalCount: listResult.totalCount,
+        };
+      } catch (error) {
+        if (error instanceof AiSettingsServiceError) {
+          throw error;
+        }
+        if (error instanceof AiGatewayError) {
+          throw new AiSettingsServiceError({
+            code: error.code,
+            message: redactSecrets(error.message, [resolved.apiKey]),
+            statusCode: error.statusCode,
+            retryable: error.retryable,
+            cause: error,
+          });
+        }
+        throw new AiSettingsServiceError({
+          code: 'provider_error',
+          message: redactSecrets(
+            error instanceof Error ? error.message : 'Unable to discover Gemini models.',
+            [resolved.apiKey],
+          ),
+          statusCode: 502,
+          cause: error,
+        });
+      }
+    },
+
     async saveProviderConfig(
       provider: ConfigurableAiProviderId,
       input: SaveAiProviderConfigRequest,
     ): Promise<SaveAiProviderConfigResponse> {
       return withRepository(async (repo) => {
+        const existingRecord = await repo.getProviderSetting(provider);
         let encryptedApiKey: string | null | undefined = undefined;
         let encryptionKeyId: string | null | undefined = undefined;
 
@@ -469,14 +623,95 @@ export function createAiSettingsService(options: CreateAiSettingsServiceOptions)
           }
         }
 
+        let validatedModel = input.model;
+
+        if (
+          provider === 'gemini' &&
+          typeof input.model === 'string' &&
+          input.model.trim().length > 0 &&
+          !input.clearApiKey
+        ) {
+          const resolvedExisting = resolveCredentialsForProvider('gemini', existingRecord);
+          if (!input.apiKey && resolvedExisting.decryptionError) {
+            throw new AiSettingsServiceError({
+              code: resolvedExisting.decryptionError.code,
+              message: redactSecrets(resolvedExisting.decryptionError.message),
+              statusCode: resolvedExisting.decryptionError.statusCode,
+              cause: resolvedExisting.decryptionError,
+            });
+          }
+
+          const effectiveApiKey = input.apiKey?.trim() || resolvedExisting.apiKey?.trim();
+          if (!effectiveApiKey) {
+            throw new AiSettingsServiceError({
+              code: 'api_key_missing',
+              message: 'Save your Gemini API key before selecting and saving a Gemini model.',
+              statusCode: 400,
+            });
+          }
+
+          const effectiveBaseUrl =
+            input.baseUrl === undefined
+              ? resolvedExisting.baseUrl
+              : input.baseUrl?.trim() ||
+                getEnvProviderBaseUrl(options.env, 'gemini') ||
+                DEFAULT_PROVIDER_BASE_URLS.gemini;
+
+          let modelList: ListGeminiModelsResult;
+          try {
+            modelList = await getOrFetchGeminiModels({
+              apiKey: effectiveApiKey,
+              baseUrl: effectiveBaseUrl,
+              forceRefresh: false,
+            });
+          } catch (error) {
+            if (error instanceof AiGatewayError) {
+              throw new AiSettingsServiceError({
+                code: error.code,
+                message: redactSecrets(error.message, [effectiveApiKey]),
+                statusCode: error.statusCode,
+                retryable: error.retryable,
+                cause: error,
+              });
+            }
+            throw error;
+          }
+
+          const matched = findGeminiModelMatch(modelList.models, input.model);
+          if (!matched) {
+            throw new AiSettingsServiceError({
+              code: 'model_not_found',
+              message: `Gemini model "${input.model.trim()}" was not found in the retrieved Google Gemini model list. Select an available model.`,
+              statusCode: 400,
+            });
+          }
+
+          if (!matched.compatible) {
+            throw new AiSettingsServiceError({
+              code: 'model_not_supported',
+              message:
+                matched.incompatibilityReason ??
+                `Gemini model "${matched.id}" does not support text generation and streaming.`,
+              statusCode: 400,
+            });
+          }
+
+          // Store the exact Google identifier verbatim
+          validatedModel = matched.id;
+        }
+
         const saved = await repo.upsertProviderSetting({
           provider,
           enabled: input.enabled,
-          model: input.model,
+          model: validatedModel,
           baseUrl: input.baseUrl,
           encryptedApiKey,
           encryptionKeyId,
         });
+
+        if (provider === 'gemini' && input.clearApiKey) {
+          geminiModelCache.clear();
+        }
 
         const { activeProvider } = await resolveStoredActiveProvider(repo);
         return {
@@ -491,6 +726,9 @@ export function createAiSettingsService(options: CreateAiSettingsServiceOptions)
     ): Promise<DeleteAiProviderConfigResponse> {
       return withRepository(async (repo) => {
         const deleted = await repo.deleteProviderSetting(provider);
+        if (provider === 'gemini') {
+          geminiModelCache.clear();
+        }
         const { activeProvider } = await resolveStoredActiveProvider(repo);
         return {
           deleted,
@@ -589,10 +827,147 @@ export function createAiSettingsService(options: CreateAiSettingsServiceOptions)
         };
       }
 
+      let targetModel = resolved.model;
+
+      if (provider === 'gemini') {
+        if (!resolved.apiKey?.trim()) {
+          const msg = 'Save your Gemini API key before testing the Gemini connection.';
+          if (repo && record) {
+            await repo
+              .updateTestResult({
+                provider,
+                lastTestedAt: new Date(),
+                lastTestStatus: 'failed',
+                lastTestMessage: msg,
+              })
+              .catch(() => {});
+          }
+          return {
+            provider,
+            success: false,
+            latencyMs: Math.max(0, Date.now() - startedAt),
+            model: targetModel,
+            message: msg,
+            errorCode: 'api_key_missing',
+          };
+        }
+
+        const explicitOrSavedModel =
+          overrides?.model?.trim() ||
+          record?.model?.trim() ||
+          (options.env.AI_PROVIDER === 'gemini' ? options.env.AI_DEFAULT_MODEL?.trim() : undefined) ||
+          '';
+
+        if (!explicitOrSavedModel) {
+          const msg = 'Select an available Gemini model before testing the connection.';
+          if (repo && record) {
+            await repo
+              .updateTestResult({
+                provider,
+                lastTestedAt: new Date(),
+                lastTestStatus: 'failed',
+                lastTestMessage: msg,
+              })
+              .catch(() => {});
+          }
+          return {
+            provider,
+            success: false,
+            latencyMs: Math.max(0, Date.now() - startedAt),
+            model: targetModel,
+            message: msg,
+            errorCode: 'model_not_found',
+          };
+        }
+
+        try {
+          const modelsResult = await getOrFetchGeminiModels({
+            apiKey: resolved.apiKey.trim(),
+            baseUrl: resolved.baseUrl,
+            signal,
+            forceRefresh: Boolean(overrides?.apiKey || overrides?.baseUrl),
+          });
+          const matched = findGeminiModelMatch(modelsResult.models, explicitOrSavedModel);
+          if (!matched) {
+            const msg = `Selected Gemini model "${explicitOrSavedModel}" was not found in Google Gemini API.`;
+            if (repo && record) {
+              await repo
+                .updateTestResult({
+                  provider,
+                  lastTestedAt: new Date(),
+                  lastTestStatus: 'failed',
+                  lastTestMessage: msg,
+                })
+                .catch(() => {});
+            }
+            return {
+              provider,
+              success: false,
+              latencyMs: Math.max(0, Date.now() - startedAt),
+              model: explicitOrSavedModel,
+              message: msg,
+              errorCode: 'model_not_found',
+            };
+          }
+          if (!matched.compatible) {
+            const msg =
+              matched.incompatibilityReason ??
+              `Selected Gemini model "${matched.id}" does not support text generation.`;
+            if (repo && record) {
+              await repo
+                .updateTestResult({
+                  provider,
+                  lastTestedAt: new Date(),
+                  lastTestStatus: 'failed',
+                  lastTestMessage: msg,
+                })
+                .catch(() => {});
+            }
+            return {
+              provider,
+              success: false,
+              latencyMs: Math.max(0, Date.now() - startedAt),
+              model: matched.id,
+              message: msg,
+              errorCode: 'model_not_supported',
+            };
+          }
+          targetModel = matched.id;
+        } catch (error) {
+          const rawMessage =
+            error instanceof AiGatewayError
+              ? error.message
+              : error instanceof Error
+                ? error.message
+                : 'Unable to verify Gemini model availability.';
+          const safeMessage = redactSecrets(rawMessage, [resolved.apiKey, overrides?.apiKey]);
+          const errorCode =
+            error instanceof AiGatewayError ? error.code : 'provider_error';
+          if (repo && record) {
+            await repo
+              .updateTestResult({
+                provider,
+                lastTestedAt: new Date(),
+                lastTestStatus: 'failed',
+                lastTestMessage: safeMessage,
+              })
+              .catch(() => {});
+          }
+          return {
+            provider,
+            success: false,
+            latencyMs: Math.max(0, Date.now() - startedAt),
+            model: explicitOrSavedModel,
+            message: safeMessage,
+            errorCode,
+          };
+        }
+      }
+
       const effectiveEnv = buildEffectiveEnvForProvider({
         baseEnv: options.env,
         provider,
-        model: resolved.model,
+        model: targetModel,
         baseUrl: resolved.baseUrl,
         apiKey: resolved.apiKey,
       });
@@ -654,7 +1029,7 @@ export function createAiSettingsService(options: CreateAiSettingsServiceOptions)
           provider,
           success: false,
           latencyMs: Math.max(0, Date.now() - startedAt),
-          model: resolved.model,
+          model: targetModel,
           message: safeMessage,
           errorCode,
         };

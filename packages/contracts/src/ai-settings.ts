@@ -170,3 +170,24 @@ export const RotateEncryptionKeysResponseSchema = z.object({
   activeKeyId: z.string().min(1),
 });
 export type RotateEncryptionKeysResponse = z.infer<typeof RotateEncryptionKeysResponseSchema>;
+
+export const AiProviderModelInfoSchema = z.object({
+  id: z.string().min(1),
+  displayName: z.string().min(1),
+  description: z.string().nullable(),
+  supportedMethods: z.array(z.string()),
+  inputTokenLimit: z.number().int().nonnegative().nullable(),
+  outputTokenLimit: z.number().int().nonnegative().nullable(),
+  compatible: z.boolean(),
+  incompatibilityReason: z.string().nullable(),
+});
+export type AiProviderModelInfo = z.infer<typeof AiProviderModelInfoSchema>;
+
+export const DiscoverAiProviderModelsResponseSchema = z.object({
+  provider: ConfigurableAiProviderIdSchema,
+  models: z.array(AiProviderModelInfoSchema),
+  fetchedAt: z.string().datetime(),
+  compatibleCount: z.number().int().nonnegative(),
+  totalCount: z.number().int().nonnegative(),
+});
+export type DiscoverAiProviderModelsResponse = z.infer<typeof DiscoverAiProviderModelsResponseSchema>;

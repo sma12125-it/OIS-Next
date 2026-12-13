@@ -1,3 +1,5 @@
+import type { AiProviderModelInfo } from '@ois/contracts';
+import { redactSecrets } from '../../security/secretBox.ts';
 import { AiGatewayError } from '../errors.ts';
 import type {
   AiAdapterRequest,
@@ -7,6 +9,8 @@ import type {
 } from '../types.ts';
 import type { FetchLike } from './openai-compatible.ts';
 
+export const DEFAULT_GEMINI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta';
+
 export interface GeminiRestAdapterOptions {
   id?: string;
   defaultModel?: string;
@@ -15,11 +19,46 @@ export interface GeminiRestAdapterOptions {
   fetchImpl?: FetchLike;
 }
 
+export interface ListGeminiModelsOptions {
+  apiKey?: string;
+  baseUrl?: string;
+  fetchImpl?: FetchLike;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+export interface ListGeminiModelsResult {
+  models: AiProviderModelInfo[];
+  fetchedAt: string;
+  compatibleCount: number;
+  totalCount: number;
+}
+
 interface GeminiContentPart {
   text?: string;
+  thought?: boolean;
+}
+
+interface GeminiErrorDetailItem {
+  '@type'?: string;
+  reason?: string;
+  domain?: string;
+  metadata?: Record<string, unknown>;
+}
+
+interface GeminiApiErrorBody {
+  code?: number;
+  message?: unknown;
+  status?: unknown;
+  details?: GeminiErrorDetailItem[];
 }
 
 interface GeminiResponsePayload {
+  error?: GeminiApiErrorBody;
+  promptFeedback?: {
+    blockReason?: string;
+    blockReasonMessage?: string;
+  };
   candidates?: Array<{
     content?: { parts?: GeminiContentPart[] };
     finishReason?: string;
@@ -31,52 +70,478 @@ interface GeminiResponsePayload {
   };
 }
 
-function mapGeminiHttpError(status: number, detail: string, provider: string): AiGatewayError {
-  if (status === 401 || status === 403) {
+interface RawGeminiModelEntry {
+  name?: unknown;
+  displayName?: unknown;
+  description?: unknown;
+  supportedGenerationMethods?: unknown;
+  inputTokenLimit?: unknown;
+  outputTokenLimit?: unknown;
+}
+
+interface RawGeminiModelsListResponse {
+  models?: unknown;
+  nextPageToken?: unknown;
+  error?: GeminiApiErrorBody;
+}
+
+const SAFETY_FINISH_REASONS = new Set([
+  'SAFETY',
+  'RECITATION',
+  'PROHIBITED_CONTENT',
+  'SPII',
+  'BLOCKLIST',
+  'IMAGE_SAFETY',
+]);
+
+export function normalizeGeminiBaseUrl(rawBaseUrl?: string): string {
+  const trimmed = rawBaseUrl?.trim().replace(/\/+$/, '') ?? '';
+  if (!trimmed) {
+    return DEFAULT_GEMINI_BASE_URL;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      parsed.hostname === 'generativelanguage.googleapis.com' &&
+      (parsed.pathname === '' || parsed.pathname === '/')
+    ) {
+      return `${trimmed}/v1beta`;
+    }
+  } catch {
+    // Keep provided string if URL parsing fails; validation catches invalid URLs earlier
+  }
+
+  return trimmed;
+}
+
+export function buildGeminiModelPath(model: string): string {
+  const trimmed = model.trim();
+  const bareId = trimmed.replace(/^models\//, '');
+  return `models/${encodeURIComponent(bareId)}`;
+}
+
+function isAbortOrTimeoutError(error: unknown): boolean {
+  return (
+    error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')
+  );
+}
+
+function parseGeminiApiErrorFields(rawBody: string): {
+  message: string;
+  statusText: string;
+  reasons: string[];
+  httpCode?: number;
+} {
+  try {
+    const parsed = JSON.parse(rawBody) as { error?: GeminiApiErrorBody };
+    const err = parsed?.error;
+    if (!err) {
+      return { message: '', statusText: '', reasons: [] };
+    }
+    const message = typeof err.message === 'string' ? err.message.trim().slice(0, 320) : '';
+    const statusText = typeof err.status === 'string' ? err.status.trim().toUpperCase() : '';
+    const reasons = Array.isArray(err.details)
+      ? err.details
+          .map((item) => (typeof item?.reason === 'string' ? item.reason.trim().toUpperCase() : ''))
+          .filter(Boolean)
+      : [];
+    const httpCode = typeof err.code === 'number' ? err.code : undefined;
+    return { message, statusText, reasons, httpCode };
+  } catch {
+    return { message: '', statusText: '', reasons: [] };
+  }
+}
+
+export function mapGeminiErrorPayload(params: {
+  httpStatus: number;
+  rawBody?: string;
+  errorObject?: GeminiApiErrorBody;
+  provider: string;
+  secretsToRedact?: Array<string | undefined>;
+}): AiGatewayError {
+  const parsed = params.errorObject
+    ? {
+        message:
+          typeof params.errorObject.message === 'string'
+            ? params.errorObject.message.trim().slice(0, 320)
+            : '',
+        statusText:
+          typeof params.errorObject.status === 'string'
+            ? params.errorObject.status.trim().toUpperCase()
+            : '',
+        reasons: Array.isArray(params.errorObject.details)
+          ? params.errorObject.details
+              .map((item) =>
+                typeof item?.reason === 'string' ? item.reason.trim().toUpperCase() : '',
+              )
+              .filter(Boolean)
+          : [],
+        httpCode:
+          typeof params.errorObject.code === 'number' ? params.errorObject.code : undefined,
+      }
+    : parseGeminiApiErrorFields(params.rawBody ?? '');
+
+  const status = parsed.httpCode ?? params.httpStatus;
+  const safeDetail = redactSecrets(parsed.message, params.secretsToRedact ?? []);
+  const lowerDetail = safeDetail.toLowerCase();
+  const reasonSet = new Set(parsed.reasons);
+
+  const isInvalidKey =
+    status === 401 ||
+    parsed.statusText === 'UNAUTHENTICATED' ||
+    reasonSet.has('API_KEY_INVALID') ||
+    reasonSet.has('API_KEY_EXPIRED') ||
+    lowerDetail.includes('api key not valid') ||
+    lowerDetail.includes('api_key_invalid') ||
+    lowerDetail.includes('invalid api key') ||
+    lowerDetail.includes('api key expired');
+
+  if (isInvalidKey) {
     return new AiGatewayError({
       code: 'authentication_error',
-      message: `Authentication failed for AI provider "${provider}". Verify environment credentials.`,
-      provider,
+      message:
+        safeDetail ||
+        `Authentication failed for AI provider "${params.provider}". Verify your Gemini API key.`,
+      provider: params.provider,
     });
   }
-  if (status === 429) {
+
+  if (
+    lowerDetail.includes('not supported for generatecontent') ||
+    lowerDetail.includes('not supported for streamgeneratecontent') ||
+    lowerDetail.includes('unsupported method') ||
+    (lowerDetail.includes('does not support') && lowerDetail.includes('model'))
+  ) {
+    return new AiGatewayError({
+      code: 'model_not_supported',
+      message:
+        safeDetail ||
+        `Selected Gemini model does not support text generation or streaming.`,
+      provider: params.provider,
+    });
+  }
+
+  if (status === 403 || parsed.statusText === 'PERMISSION_DENIED') {
+    return new AiGatewayError({
+      code: 'permission_denied',
+      message:
+        safeDetail ||
+        `Permission denied by Google Gemini. Check API enablement and billing permissions for this key.`,
+      provider: params.provider,
+    });
+  }
+
+  if (status === 404 || parsed.statusText === 'NOT_FOUND') {
+    return new AiGatewayError({
+      code: 'model_not_found',
+      message:
+        safeDetail || `Requested Gemini model or endpoint was not found.`,
+      provider: params.provider,
+    });
+  }
+
+  if (status === 429 || parsed.statusText === 'RESOURCE_EXHAUSTED') {
+    const isQuota =
+      reasonSet.has('QUOTA_EXCEEDED') ||
+      lowerDetail.includes('quota') ||
+      lowerDetail.includes('billing') ||
+      lowerDetail.includes('free_tier') ||
+      lowerDetail.includes('daily limit');
+
+    if (isQuota) {
+      return new AiGatewayError({
+        code: 'quota_exceeded',
+        message:
+          safeDetail ||
+          `Google Gemini API quota exceeded. Check project billing or quota limits.`,
+        provider: params.provider,
+      });
+    }
+
     return new AiGatewayError({
       code: 'rate_limited',
-      message: `AI provider "${provider}" rate limit exceeded. Please retry shortly.`,
-      provider,
+      message:
+        safeDetail ||
+        `Google Gemini rate limit exceeded. Please retry shortly.`,
+      provider: params.provider,
     });
   }
-  if (status === 400 || status === 422) {
+
+  if (status === 400 || status === 422 || parsed.statusText === 'INVALID_ARGUMENT') {
     return new AiGatewayError({
       code: 'invalid_request',
-      message: detail || `AI provider "${provider}" rejected the request payload.`,
-      provider,
+      message: safeDetail || `AI provider "${params.provider}" rejected the request payload.`,
+      provider: params.provider,
     });
   }
+
   if (status >= 500) {
     return new AiGatewayError({
       code: 'provider_unavailable',
-      message: `AI provider "${provider}" is temporarily unavailable (HTTP ${status}).`,
-      provider,
+      message: `AI provider "${params.provider}" is temporarily unavailable (HTTP ${status}).`,
+      provider: params.provider,
     });
   }
+
   return new AiGatewayError({
     code: 'provider_error',
-    message: detail || `AI provider "${provider}" returned HTTP ${status}.`,
-    provider,
+    message: safeDetail || `AI provider "${params.provider}" returned HTTP ${status}.`,
+    provider: params.provider,
   });
 }
 
-async function readGeminiErrorDetail(response: Response): Promise<string> {
+async function readGeminiHttpError(
+  response: Response,
+  provider: string,
+  secretsToRedact: Array<string | undefined>,
+): Promise<AiGatewayError> {
+  let rawBody = '';
   try {
-    const text = await response.text();
-    const parsed = JSON.parse(text) as { error?: { message?: unknown } };
-    if (typeof parsed?.error?.message === 'string') {
-      return parsed.error.message.trim().slice(0, 240);
-    }
-    return '';
+    rawBody = await response.text();
   } catch {
-    return '';
+    rawBody = '';
+  }
+
+  return mapGeminiErrorPayload({
+    httpStatus: response.status,
+    rawBody,
+    provider,
+    secretsToRedact,
+  });
+}
+
+export function evaluateGeminiModelCompatibility(
+  modelId: string,
+  supportedMethods: readonly string[],
+): { compatible: boolean; reason: string | null } {
+  const hasGenerateContent = supportedMethods.includes('generateContent');
+  if (!hasGenerateContent) {
+    return {
+      compatible: false,
+      reason: 'Does not support generateContent text generation.',
+    };
+  }
+
+  if (/(^|\/)(imagen|veo|embedding|text-embedding|aqa)|-(tts|image-generation|image)(-|$)/i.test(modelId)) {
+    return {
+      compatible: false,
+      reason: 'Specialized non-text model is not compatible with Chief AI text chat.',
+    };
+  }
+
+  return {
+    compatible: true,
+    reason: null,
+  };
+}
+
+export async function listGeminiModels(
+  options: ListGeminiModelsOptions = {},
+): Promise<ListGeminiModelsResult> {
+  const apiKey = options.apiKey?.trim();
+  const provider = 'gemini';
+
+  if (!apiKey) {
+    throw new AiGatewayError({
+      code: 'api_key_missing',
+      message: 'Save your Gemini API key before loading available models.',
+      provider,
+    });
+  }
+
+  const baseUrl = normalizeGeminiBaseUrl(options.baseUrl);
+  const fetchFn = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? 12_000;
+
+  const timeoutController = new AbortController();
+  const timer = setTimeout(() => {
+    timeoutController.abort(new DOMException('Gemini model discovery timed out.', 'TimeoutError'));
+  }, timeoutMs);
+
+  const onExternalAbort = (): void => {
+    timeoutController.abort(options.signal?.reason ?? new DOMException('Request aborted.', 'AbortError'));
+  };
+
+  if (options.signal) {
+    if (options.signal.aborted) {
+      clearTimeout(timer);
+      throw new AiGatewayError({
+        code: 'aborted',
+        message: 'Gemini model discovery was cancelled.',
+        provider,
+      });
+    }
+    options.signal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  try {
+    const collected = new Map<string, AiProviderModelInfo>();
+    let pageToken: string | undefined;
+    let pageCount = 0;
+
+    do {
+      pageCount += 1;
+      const endpoint = pageToken
+        ? `${baseUrl}/models?pageToken=${encodeURIComponent(pageToken)}`
+        : `${baseUrl}/models`;
+
+      let response: Response;
+      try {
+        response = await fetchFn(endpoint, {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            'x-goog-api-key': apiKey,
+          },
+          signal: timeoutController.signal,
+        });
+      } catch (error) {
+        if (options.signal?.aborted) {
+          throw new AiGatewayError({
+            code: 'aborted',
+            message: 'Gemini model discovery was cancelled.',
+            provider,
+            cause: error,
+          });
+        }
+        if (
+          timeoutController.signal.aborted ||
+          (error instanceof Error && error.name === 'TimeoutError')
+        ) {
+          throw new AiGatewayError({
+            code: 'timeout',
+            message: 'Timed out while retrieving models from Google Gemini.',
+            provider,
+            cause: error,
+          });
+        }
+        if (isAbortOrTimeoutError(error)) {
+          throw new AiGatewayError({
+            code: 'aborted',
+            message: 'Gemini model discovery was cancelled.',
+            provider,
+            cause: error,
+          });
+        }
+        throw new AiGatewayError({
+          code: 'provider_unavailable',
+          message: 'Unable to reach Google Gemini API to retrieve available models.',
+          provider,
+          cause: error,
+        });
+      }
+
+      if (!response.ok) {
+        throw await readGeminiHttpError(response, provider, [apiKey]);
+      }
+
+      let rawText = '';
+      let payload: RawGeminiModelsListResponse;
+      try {
+        rawText = await response.text();
+        payload = JSON.parse(rawText) as RawGeminiModelsListResponse;
+      } catch (error) {
+        throw new AiGatewayError({
+          code: 'provider_error',
+          message: 'Google Gemini returned malformed JSON while listing models.',
+          provider,
+          cause: error,
+        });
+      }
+
+      if (payload.error) {
+        throw mapGeminiErrorPayload({
+          httpStatus: response.status,
+          errorObject: payload.error,
+          provider,
+          secretsToRedact: [apiKey],
+        });
+      }
+
+      if (!Array.isArray(payload.models)) {
+        throw new AiGatewayError({
+          code: 'provider_error',
+          message: 'Google Gemini returned an unexpected model list payload.',
+          provider,
+        });
+      }
+
+      for (const item of payload.models) {
+        if (!item || typeof item !== 'object') {
+          continue;
+        }
+        const raw = item as RawGeminiModelEntry;
+        const id = typeof raw.name === 'string' ? raw.name.trim() : '';
+        if (!id) {
+          continue;
+        }
+
+        const displayName =
+          typeof raw.displayName === 'string' && raw.displayName.trim().length > 0
+            ? raw.displayName.trim()
+            : id;
+        const description =
+          typeof raw.description === 'string' && raw.description.trim().length > 0
+            ? raw.description.trim()
+            : null;
+        const supportedMethods = Array.isArray(raw.supportedGenerationMethods)
+          ? raw.supportedGenerationMethods
+              .filter((m): m is string => typeof m === 'string' && m.trim().length > 0)
+              .map((m) => m.trim())
+          : [];
+
+        const inputTokenLimit =
+          typeof raw.inputTokenLimit === 'number' &&
+          Number.isFinite(raw.inputTokenLimit) &&
+          raw.inputTokenLimit >= 0
+            ? Math.trunc(raw.inputTokenLimit)
+            : null;
+        const outputTokenLimit =
+          typeof raw.outputTokenLimit === 'number' &&
+          Number.isFinite(raw.outputTokenLimit) &&
+          raw.outputTokenLimit >= 0
+            ? Math.trunc(raw.outputTokenLimit)
+            : null;
+
+        const compatibility = evaluateGeminiModelCompatibility(id, supportedMethods);
+
+        collected.set(id, {
+          id,
+          displayName,
+          description,
+          supportedMethods,
+          inputTokenLimit,
+          outputTokenLimit,
+          compatible: compatibility.compatible,
+          incompatibilityReason: compatibility.reason,
+        });
+      }
+
+      pageToken =
+        typeof payload.nextPageToken === 'string' && payload.nextPageToken.trim().length > 0
+          ? payload.nextPageToken.trim()
+          : undefined;
+    } while (pageToken && pageCount < 20);
+
+    const models = [...collected.values()].sort((a, b) => {
+      if (a.compatible !== b.compatible) {
+        return a.compatible ? -1 : 1;
+      }
+      return a.id.localeCompare(b.id);
+    });
+
+    return {
+      models,
+      fetchedAt: new Date().toISOString(),
+      compatibleCount: models.filter((m) => m.compatible).length,
+      totalCount: models.length,
+    };
+  } finally {
+    clearTimeout(timer);
+    if (options.signal) {
+      options.signal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }
 
@@ -111,8 +576,32 @@ function buildGeminiBody(request: AiAdapterRequest): Record<string, unknown> {
 function extractTextFromCandidate(payload: GeminiResponsePayload): string {
   const parts = payload.candidates?.[0]?.content?.parts ?? [];
   return parts
-    .map((part) => (typeof part.text === 'string' ? part.text : ''))
+    .filter((part) => !part.thought && typeof part.text === 'string')
+    .map((part) => part.text as string)
     .join('');
+}
+
+function assertPayloadNotBlocked(
+  payload: GeminiResponsePayload,
+  provider: string,
+  hasEmittedText: boolean,
+): void {
+  if (payload.promptFeedback?.blockReason) {
+    throw new AiGatewayError({
+      code: 'provider_error',
+      message: `Google Gemini blocked the prompt (${payload.promptFeedback.blockReason}).`,
+      provider,
+    });
+  }
+
+  const finishReason = payload.candidates?.[0]?.finishReason;
+  if (finishReason && SAFETY_FINISH_REASONS.has(finishReason) && !hasEmittedText) {
+    throw new AiGatewayError({
+      code: 'provider_error',
+      message: `Google Gemini stopped generation due to content policy (${finishReason}).`,
+      provider,
+    });
+  }
 }
 
 function mapFinishReason(raw?: string): 'stop' | 'length' {
@@ -125,23 +614,21 @@ function mapFinishReason(raw?: string): 'stop' | 'length' {
 export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}): AiProviderAdapter {
   const id = options.id ?? 'gemini';
   const defaultModel = options.defaultModel ?? 'gemini-2.5-flash';
-  const baseUrl = (options.baseUrl ?? 'https://generativelanguage.googleapis.com/v1beta').replace(
-    /\/+$/,
-    '',
-  );
+  const baseUrl = normalizeGeminiBaseUrl(options.baseUrl);
   const fetchFn = options.fetchImpl ?? fetch;
 
-  if (!options.apiKey) {
+  if (!options.apiKey?.trim()) {
     throw new AiGatewayError({
       code: 'configuration_error',
-      message: 'API key environment variable is required for AI provider "gemini".',
+      message: 'API key is required for AI provider "gemini".',
       provider: id,
     });
   }
 
+  const apiKey = options.apiKey.trim();
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'x-goog-api-key': options.apiKey,
+    'x-goog-api-key': apiKey,
   };
 
   return {
@@ -154,17 +641,26 @@ export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}):
     },
 
     async generate(request: AiAdapterRequest): Promise<AiAdapterResponse> {
-      const model = encodeURIComponent(request.model);
+      const modelTrimmed = request.model.trim();
+      if (!modelTrimmed) {
+        throw new AiGatewayError({
+          code: 'model_not_found',
+          message: 'A valid Gemini model identifier is required.',
+          provider: id,
+        });
+      }
+
+      const modelPath = buildGeminiModelPath(modelTrimmed);
       let response: Response;
       try {
-        response = await fetchFn(`${baseUrl}/models/${model}:generateContent`, {
+        response = await fetchFn(`${baseUrl}/${modelPath}:generateContent`, {
           method: 'POST',
           headers,
           signal: request.signal,
           body: JSON.stringify(buildGeminiBody(request)),
         });
       } catch (error) {
-        if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+        if (isAbortOrTimeoutError(error)) {
           throw error;
         }
         throw new AiGatewayError({
@@ -176,16 +672,45 @@ export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}):
       }
 
       if (!response.ok) {
-        const detail = await readGeminiErrorDetail(response);
-        throw mapGeminiHttpError(response.status, detail, id);
+        throw await readGeminiHttpError(response, id, [apiKey]);
       }
 
-      const payload = (await response.json()) as GeminiResponsePayload;
+      let payload: GeminiResponsePayload;
+      try {
+        const rawText = await response.text();
+        payload = JSON.parse(rawText) as GeminiResponsePayload;
+      } catch (error) {
+        throw new AiGatewayError({
+          code: 'provider_error',
+          message: `AI provider "${id}" returned malformed JSON.`,
+          provider: id,
+          cause: error,
+        });
+      }
+
+      if (payload.error) {
+        throw mapGeminiErrorPayload({
+          httpStatus: response.status,
+          errorObject: payload.error,
+          provider: id,
+          secretsToRedact: [apiKey],
+        });
+      }
+
       const content = extractTextFromCandidate(payload);
+      assertPayloadNotBlocked(payload, id, content.length > 0);
+
+      if (content.length === 0) {
+        throw new AiGatewayError({
+          code: 'provider_error',
+          message: `AI provider "${id}" returned an empty response.`,
+          provider: id,
+        });
+      }
 
       return {
         id: request.requestId,
-        model: request.model,
+        model: modelTrimmed,
         content,
         finishReason: mapFinishReason(payload.candidates?.[0]?.finishReason),
         ...(payload.usageMetadata
@@ -201,17 +726,26 @@ export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}):
     },
 
     async *stream(request: AiAdapterRequest): AsyncIterable<AiAdapterStreamChunk> {
-      const model = encodeURIComponent(request.model);
+      const modelTrimmed = request.model.trim();
+      if (!modelTrimmed) {
+        throw new AiGatewayError({
+          code: 'model_not_found',
+          message: 'A valid Gemini model identifier is required.',
+          provider: id,
+        });
+      }
+
+      const modelPath = buildGeminiModelPath(modelTrimmed);
       let response: Response;
       try {
-        response = await fetchFn(`${baseUrl}/models/${model}:streamGenerateContent?alt=sse`, {
+        response = await fetchFn(`${baseUrl}/${modelPath}:streamGenerateContent?alt=sse`, {
           method: 'POST',
           headers,
           signal: request.signal,
           body: JSON.stringify(buildGeminiBody(request)),
         });
       } catch (error) {
-        if (error instanceof Error && (error.name === 'AbortError' || error.name === 'TimeoutError')) {
+        if (isAbortOrTimeoutError(error)) {
           throw error;
         }
         throw new AiGatewayError({
@@ -223,8 +757,7 @@ export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}):
       }
 
       if (!response.ok) {
-        const detail = await readGeminiErrorDetail(response);
-        throw mapGeminiHttpError(response.status, detail, id);
+        throw await readGeminiHttpError(response, id, [apiKey]);
       }
 
       if (!response.body) {
@@ -240,53 +773,137 @@ export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}):
       let buffer = '';
       let finishReason: 'stop' | 'length' = 'stop';
       let lastUsage: AiAdapterStreamChunk['usage'] | undefined;
+      let emittedTextCount = 0;
+
+      const processLine = (rawLine: string): {
+        text?: string;
+        finish?: string;
+        usage?: AiAdapterStreamChunk['usage'];
+      } | null => {
+        const line = rawLine.trim();
+        if (!line) {
+          return null;
+        }
+
+        let jsonStr: string;
+        if (line.startsWith('data:')) {
+          const data = line.slice(5).trim();
+          if (!data || data === '[DONE]') {
+            return null;
+          }
+          jsonStr = data;
+        } else if (line.startsWith('{')) {
+          // Handle non-SSE JSON error objects delivered directly on the stream body
+          jsonStr = line;
+        } else {
+          return null;
+        }
+
+        let payload: GeminiResponsePayload;
+        try {
+          payload = JSON.parse(jsonStr) as GeminiResponsePayload;
+        } catch {
+          return null;
+        }
+
+        if (payload.error) {
+          throw mapGeminiErrorPayload({
+            httpStatus: response.status,
+            errorObject: payload.error,
+            provider: id,
+            secretsToRedact: [apiKey],
+          });
+        }
+
+        const text = extractTextFromCandidate(payload);
+        assertPayloadNotBlocked(payload, id, emittedTextCount > 0 || text.length > 0);
+
+        const usage = payload.usageMetadata
+          ? {
+              inputTokens: payload.usageMetadata.promptTokenCount,
+              outputTokens: payload.usageMetadata.candidatesTokenCount,
+              totalTokens: payload.usageMetadata.totalTokenCount,
+            }
+          : undefined;
+
+        return {
+          ...(text.length > 0 ? { text } : {}),
+          ...(payload.candidates?.[0]?.finishReason
+            ? { finish: payload.candidates[0].finishReason }
+            : {}),
+          ...(usage ? { usage } : {}),
+        };
+      };
 
       try {
         while (true) {
-          const { done, value } = await reader.read();
-          if (done) {
+          let readResult: Awaited<ReturnType<typeof reader.read>>;
+          try {
+            readResult = await reader.read();
+          } catch (error) {
+            if (isAbortOrTimeoutError(error)) {
+              throw error;
+            }
+            throw new AiGatewayError({
+              code: 'provider_unavailable',
+              message: `Stream connection to AI provider "${id}" was interrupted.`,
+              provider: id,
+              cause: error,
+            });
+          }
+
+          if (readResult.done) {
             break;
           }
 
-          buffer += decoder.decode(value, { stream: true });
+          buffer += decoder.decode(readResult.value, { stream: true });
           const lines = buffer.split(/\r?\n/);
           buffer = lines.pop() ?? '';
 
           for (const rawLine of lines) {
-            const line = rawLine.trim();
-            if (!line || !line.startsWith('data:')) {
+            const parsed = processLine(rawLine);
+            if (!parsed) {
               continue;
             }
-
-            const data = line.slice(5).trim();
-            if (!data || data === '[DONE]') {
-              continue;
+            if (parsed.text) {
+              emittedTextCount += 1;
+              yield { text: parsed.text };
             }
-
-            let payload: GeminiResponsePayload;
-            try {
-              payload = JSON.parse(data) as GeminiResponsePayload;
-            } catch {
-              continue;
+            if (parsed.finish) {
+              finishReason = mapFinishReason(parsed.finish);
             }
-
-            const text = extractTextFromCandidate(payload);
-            if (text.length > 0) {
-              yield { text };
-            }
-
-            if (payload.candidates?.[0]?.finishReason) {
-              finishReason = mapFinishReason(payload.candidates[0].finishReason);
-            }
-
-            if (payload.usageMetadata) {
-              lastUsage = {
-                inputTokens: payload.usageMetadata.promptTokenCount,
-                outputTokens: payload.usageMetadata.candidatesTokenCount,
-                totalTokens: payload.usageMetadata.totalTokenCount,
-              };
+            if (parsed.usage) {
+              lastUsage = parsed.usage;
             }
           }
+        }
+
+        buffer += decoder.decode();
+        if (buffer.trim().length > 0) {
+          for (const trailingLine of buffer.split(/\r?\n/)) {
+            const parsed = processLine(trailingLine);
+            if (!parsed) {
+              continue;
+            }
+            if (parsed.text) {
+              emittedTextCount += 1;
+              yield { text: parsed.text };
+            }
+            if (parsed.finish) {
+              finishReason = mapFinishReason(parsed.finish);
+            }
+            if (parsed.usage) {
+              lastUsage = parsed.usage;
+            }
+          }
+        }
+
+        if (emittedTextCount === 0) {
+          throw new AiGatewayError({
+            code: 'provider_error',
+            message: `AI provider "${id}" stream completed without returning any content.`,
+            provider: id,
+          });
         }
 
         yield {

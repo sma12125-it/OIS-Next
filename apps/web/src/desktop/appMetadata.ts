@@ -1,8 +1,19 @@
-import { Activity, Compass, SlidersHorizontal } from 'lucide-react';
+import { Activity, Compass, SlidersHorizontal, Target } from 'lucide-react';
 import type { TranslationKey } from '../i18n/index.ts';
 import type { DesktopAppId, DesktopAppMetadata } from './types.ts';
 
 export const DESKTOP_APP_METADATA: Record<DesktopAppId, DesktopAppMetadata> = {
+  discovery: {
+    id: 'discovery',
+    title: 'Discovery',
+    subtitle: 'Business goal & structured analysis',
+    description:
+      'Transform ideas and business problems into validated, versioned Business Goals ready for Consultation & Blueprint.',
+    category: 'Strategy',
+    icon: Target,
+    defaultSize: { width: 1120, height: 700 },
+    minSize: { minWidth: 420, minHeight: 420 },
+  },
   'chief-ai': {
     id: 'chief-ai',
     title: 'Chief AI',
@@ -49,6 +60,12 @@ const APP_TRANSLATION_KEYS: Record<
     category: TranslationKey;
   }
 > = {
+  discovery: {
+    title: 'apps.discovery.title',
+    subtitle: 'apps.discovery.subtitle',
+    description: 'apps.discovery.description',
+    category: 'apps.discovery.category',
+  },
   'chief-ai': {
     title: 'apps.chiefAi.title',
     subtitle: 'apps.chiefAi.subtitle',

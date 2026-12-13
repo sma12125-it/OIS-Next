@@ -1,8 +1,13 @@
 export const AI_GATEWAY_ERROR_CODES = [
   'configuration_error',
+  'api_key_missing',
   'invalid_request',
   'authentication_error',
+  'permission_denied',
+  'model_not_found',
+  'model_not_supported',
   'rate_limited',
+  'quota_exceeded',
   'timeout',
   'aborted',
   'provider_unavailable',
@@ -28,9 +33,14 @@ export interface NormalizedAiErrorPayload {
 
 const DEFAULT_STATUS_BY_CODE: Record<AiGatewayErrorCode, number> = {
   configuration_error: 500,
+  api_key_missing: 400,
   invalid_request: 400,
   authentication_error: 401,
+  permission_denied: 403,
+  model_not_found: 404,
+  model_not_supported: 400,
   rate_limited: 429,
+  quota_exceeded: 429,
   timeout: 504,
   aborted: 499,
   provider_unavailable: 503,
@@ -39,9 +49,14 @@ const DEFAULT_STATUS_BY_CODE: Record<AiGatewayErrorCode, number> = {
 
 const DEFAULT_RETRYABLE_BY_CODE: Record<AiGatewayErrorCode, boolean> = {
   configuration_error: false,
+  api_key_missing: false,
   invalid_request: false,
   authentication_error: false,
+  permission_denied: false,
+  model_not_found: false,
+  model_not_supported: false,
   rate_limited: true,
+  quota_exceeded: true,
   timeout: true,
   aborted: false,
   provider_unavailable: true,

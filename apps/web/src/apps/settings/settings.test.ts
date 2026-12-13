@@ -151,4 +151,162 @@ describe('SettingsApp Language & AI Provider Management UI', () => {
     assert.ok(html.includes(escapeHtml(FA_TRANSLATIONS['settings.provider.ollama.name'])));
     assert.ok(html.includes(escapeHtml(FA_TRANSLATIONS['settings.provider.openai.name'])));
   });
+
+  it('3. renders live Gemini model selector, capability/token metadata, incompatible models separation, and retired-model warning without hardcoded Gemini list', () => {
+    // No Gemini API key -> prompts user to save key before loading models, and has no hardcoded Gemini datalist
+    const noKeySettings: AiProvidersSettingsResponse = {
+      ...SAMPLE_AI_SETTINGS,
+      providers: SAMPLE_AI_SETTINGS.providers.map((p) =>
+        p.provider === 'gemini'
+          ? {
+              ...p,
+              configured: false,
+              hasStoredApiKey: false,
+              credentialSource: 'none',
+              model: null,
+            }
+          : p,
+      ),
+    };
+    const noKeyHtml = renderToStaticMarkup(
+      createElement(SettingsApp, {
+        initialAiSettings: noKeySettings,
+        skipAiSettingsFetch: true,
+      }),
+    );
+    assert.ok(noKeyHtml.includes(escapeHtml(EN_TRANSLATIONS['settings.provider.geminiKeyRequiredHint'])));
+    assert.ok(!noKeyHtml.includes('ai-models-list-gemini'));
+
+    const discoveredModels = {
+      provider: 'gemini' as const,
+      fetchedAt: '2026-12-13T00:00:00.000Z',
+      compatibleCount: 2,
+      totalCount: 3,
+      models: [
+        {
+          id: 'models/gemini-2.5-flash',
+          displayName: 'Gemini 2.5 Flash',
+          description: 'Fast and versatile text & multimodal generation model.',
+          supportedMethods: ['generateContent', 'countTokens'],
+          inputTokenLimit: 1048576,
+          outputTokenLimit: 65536,
+          compatible: true,
+          incompatibilityReason: null,
+        },
+        {
+          id: 'models/gemini-2.5-pro',
+          displayName: 'Gemini 2.5 Pro',
+          description: 'Deep reasoning model.',
+          supportedMethods: ['generateContent'],
+          inputTokenLimit: 2097152,
+          outputTokenLimit: 65536,
+          compatible: true,
+          incompatibilityReason: null,
+        },
+        {
+          id: 'models/embedding-001',
+          displayName: 'Embedding 001',
+          description: null,
+          supportedMethods: ['embedContent'],
+          inputTokenLimit: 2048,
+          outputTokenLimit: null,
+          compatible: false,
+          incompatibilityReason: 'Does not support generateContent text generation.',
+        },
+      ],
+    };
+
+    // Compatible selected model with open searchable picker
+    const liveHtml = renderToStaticMarkup(
+      createElement(SettingsApp, {
+        initialAiSettings: SAMPLE_AI_SETTINGS,
+        initialGeminiModels: discoveredModels,
+        defaultGeminiPickerOpen: true,
+        skipAiSettingsFetch: true,
+      }),
+    );
+    assert.ok(liveHtml.includes('Gemini 2.5 Flash'));
+    assert.ok(liveHtml.includes('models/gemini-2.5-flash'));
+    assert.ok(liveHtml.includes('models/gemini-2.5-pro'));
+    assert.ok(liveHtml.includes('1,048,576'));
+    assert.ok(liveHtml.includes('65,536'));
+    assert.ok(liveHtml.includes('generateContent'));
+    assert.ok(liveHtml.includes(escapeHtml(EN_TRANSLATIONS['settings.provider.geminiSearchPlaceholder'])));
+    // Incompatible model is separated from the primary compatible listbox
+    assert.ok(liveHtml.includes('Incompatible / non-text models (1)'));
+    assert.ok(!liveHtml.includes('role="option" aria-selected="false"><div class="flex items-center justify-between gap-2"><span class="text-xs font-medium text-ois-text truncate">Embedding 001'));
+
+    // Retired/unavailable stored model triggers explicit warning in both EN and FA
+    const retiredSettings: AiProvidersSettingsResponse = {
+      ...SAMPLE_AI_SETTINGS,
+      providers: SAMPLE_AI_SETTINGS.providers.map((p) =>
+        p.provider === 'gemini' ? { ...p, model: 'models/gemini-1.0-retired' } : p,
+      ),
+    };
+    const retiredFaHtml = renderToStaticMarkup(
+      createElement(LocaleOverrideProvider, {
+        locale: 'fa',
+        children: createElement(SettingsApp, {
+          initialAiSettings: retiredSettings,
+          initialGeminiModels: discoveredModels,
+          skipAiSettingsFetch: true,
+        }),
+      }),
+    );
+    assert.ok(retiredFaHtml.includes('models/gemini-1.0-retired'));
+    assert.ok(retiredFaHtml.includes('در دسترس نیست یا سازگار نیست'));
+  });
+
+  it('4. filters compatible Gemini models case-insensitively by ID, display name, and description', async () => {
+    const { filterCompatibleGeminiModels, findGeminiModelBySelection } = await import(
+      './SettingsApp.tsx'
+    );
+    const models = [
+      {
+        id: 'models/gemini-2.5-flash',
+        displayName: 'Gemini 2.5 Flash',
+        description: 'Low-latency reasoning',
+        supportedMethods: ['generateContent'],
+        inputTokenLimit: 1048576,
+        outputTokenLimit: 65536,
+        compatible: true,
+        incompatibilityReason: null,
+      },
+      {
+        id: 'models/gemini-2.5-pro',
+        displayName: 'Gemini 2.5 Pro',
+        description: 'Advanced coding',
+        supportedMethods: ['generateContent'],
+        inputTokenLimit: 2097152,
+        outputTokenLimit: 65536,
+        compatible: true,
+        incompatibilityReason: null,
+      },
+      {
+        id: 'models/embedding-001',
+        displayName: 'Embedding 001',
+        description: 'Vector embedding',
+        supportedMethods: ['embedContent'],
+        inputTokenLimit: 2048,
+        outputTokenLimit: null,
+        compatible: false,
+        incompatibilityReason: 'Does not support generateContent text generation.',
+      },
+    ];
+
+    assert.equal(filterCompatibleGeminiModels(models, '').length, 2);
+    assert.deepEqual(
+      filterCompatibleGeminiModels(models, 'flash').map((m) => m.id),
+      ['models/gemini-2.5-flash'],
+    );
+    assert.deepEqual(
+      filterCompatibleGeminiModels(models, 'coding').map((m) => m.id),
+      ['models/gemini-2.5-pro'],
+    );
+    assert.equal(filterCompatibleGeminiModels(models, 'embedding').length, 0);
+    assert.equal(
+      findGeminiModelBySelection(models, 'gemini-2.5-flash')?.id,
+      'models/gemini-2.5-flash',
+    );
+  });
 });

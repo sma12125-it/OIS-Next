@@ -455,6 +455,34 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
             headers: { 'content-type': 'application/json' },
           });
         }
+        if (url.endsWith('/models') || url.includes('/models?')) {
+          return new Response(
+            JSON.stringify({
+              models: [
+                {
+                  name: 'models/gemini-2.5-flash',
+                  displayName: 'Gemini 2.5 Flash',
+                  supportedGenerationMethods: ['generateContent', 'countTokens'],
+                  inputTokenLimit: 1048576,
+                  outputTokenLimit: 65536,
+                },
+                {
+                  name: 'models/gemini-2.5-pro',
+                  displayName: 'Gemini 2.5 Pro',
+                  supportedGenerationMethods: ['generateContent', 'countTokens'],
+                  inputTokenLimit: 1048576,
+                  outputTokenLimit: 65536,
+                },
+                {
+                  name: 'models/embedding-001',
+                  displayName: 'Embedding 001',
+                  supportedGenerationMethods: ['embedContent'],
+                },
+              ],
+            }),
+            { status: 200, headers: { 'content-type': 'application/json' } },
+          );
+        }
         if (url.includes(':streamGenerateContent')) {
           const sse = `data: ${JSON.stringify({ candidates: [{ content: { parts: [{ text: 'Gemini live reply' }] }, finishReason: 'STOP' }] })}\n\n`;
           return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } });
@@ -719,5 +747,351 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
         'code' in error &&
         (error as { code: string }).code === 'encryption_key_missing',
     );
+  });
+
+  test('discovers Gemini models via API, validates saved model compatibility without substitution, and classifies test errors', async () => {
+    const memSettings = createMemoryAiSettingsRepository();
+    const env = parseApiEnv({
+      OIS_ENCRYPTION_KEY: TEST_HEX_KEY_K1,
+      OIS_ENCRYPTION_KEY_ID: 'k1',
+    });
+
+    const aiSettingsService = createAiSettingsService({
+      env,
+      repository: memSettings.repo,
+      checkDatabase: async () => CONNECTED_DB_HEALTH,
+    });
+    const chiefAiService = createChiefAiService({
+      env,
+      aiSettingsService,
+      repository: createMemoryConversationRepository(),
+      checkDatabase: async () => CONNECTED_DB_HEALTH,
+    });
+    const app = createApiApp(env, { aiSettingsService, chiefAiService });
+
+    const validKey = 'AIzaSyValidGeminiDiscoveryTest01';
+    const originalFetch = globalThis.fetch;
+
+    let simulateMode:
+      | 'ok'
+      | 'invalid_key_400'
+      | 'permission_denied_403'
+      | 'quota_429'
+      | 'rate_limit_429'
+      | 'network_error'
+      | 'empty_generation' = 'ok';
+
+    globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.startsWith('http://127.0.0.1:')) {
+        return originalFetch(input, init);
+      }
+
+      assert.ok(!url.includes(validKey));
+
+      if (simulateMode === 'network_error') {
+        throw new TypeError('connect ECONNREFUSED');
+      }
+
+      if (simulateMode === 'invalid_key_400') {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 400,
+              message: 'API key not valid. Please pass a valid API key.',
+              status: 'INVALID_ARGUMENT',
+              details: [{ reason: 'API_KEY_INVALID' }],
+            },
+          }),
+          { status: 400 },
+        );
+      }
+
+      if (simulateMode === 'permission_denied_403') {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 403,
+              message: 'Generative Language API is disabled.',
+              status: 'PERMISSION_DENIED',
+            },
+          }),
+          { status: 403 },
+        );
+      }
+
+      if (simulateMode === 'quota_429') {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 429,
+              message: 'Quota exceeded for metric generate_content_free_tier_requests.',
+              status: 'RESOURCE_EXHAUSTED',
+            },
+          }),
+          { status: 429 },
+        );
+      }
+
+      if (simulateMode === 'rate_limit_429') {
+        return new Response(
+          JSON.stringify({
+            error: {
+              code: 429,
+              message: 'Too many requests in flight.',
+              status: 'RESOURCE_EXHAUSTED',
+            },
+          }),
+          { status: 429 },
+        );
+      }
+
+      if (url.endsWith('/models') || url.includes('/models?')) {
+        return new Response(
+          JSON.stringify({
+            models: [
+              {
+                name: 'models/gemini-2.5-flash',
+                displayName: 'Gemini 2.5 Flash',
+                description: 'Fast model',
+                supportedGenerationMethods: ['generateContent', 'countTokens'],
+                inputTokenLimit: 1048576,
+                outputTokenLimit: 65536,
+              },
+              {
+                name: 'models/embedding-001',
+                displayName: 'Embedding 001',
+                supportedGenerationMethods: ['embedContent'],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.includes(':generateContent')) {
+        assert.ok(url.includes('/models/gemini-2.5-flash:generateContent'));
+        if (simulateMode === 'empty_generation') {
+          return new Response(
+            JSON.stringify({ promptFeedback: { blockReason: 'SAFETY' } }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: 'OK' }] }, finishReason: 'STOP' }],
+          }),
+          { status: 200 },
+        );
+      }
+
+      throw new Error(`Unexpected URL: ${url}`);
+    }) as typeof fetch;
+
+    try {
+      await withServer(app, async (baseUrl) => {
+        // 1. Discovery without saved key fails clearly with api_key_missing
+        const missingKeyModels = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/models`,
+        );
+        assert.equal(missingKeyModels.status, 400);
+        const missingKeyJson = (await missingKeyModels.json()) as { code: string };
+        assert.equal(missingKeyJson.code, 'api_key_missing');
+
+        // 2. Test connection without API key -> api_key_missing
+        const testNoKey = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+        );
+        assert.equal(((await testNoKey.json()) as { errorCode: string }).errorCode, 'api_key_missing');
+
+        // 3. Save API key only (no model yet), then fetch models via endpoint
+        const saveKeyOnly = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini`,
+          {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ apiKey: validKey }),
+          },
+        );
+        assert.equal(saveKeyOnly.status, 200);
+
+        // Test connection with no model selected yet -> model_not_found
+        const testNoModel = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+        );
+        assert.equal(((await testNoModel.json()) as { errorCode: string }).errorCode, 'model_not_found');
+
+        const discoverRes = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/models`,
+        );
+        assert.equal(discoverRes.status, 200);
+        const discoverBody = await discoverRes.text();
+        assert.ok(!discoverBody.includes(validKey));
+        const discoverJson = JSON.parse(discoverBody) as {
+          compatibleCount: number;
+          totalCount: number;
+          models: Array<{ id: string; compatible: boolean }>;
+        };
+        assert.equal(discoverJson.compatibleCount, 1);
+        assert.equal(discoverJson.totalCount, 2);
+
+        // 4. Reject unknown model & incompatible model (never silently substitute)
+        const rejectUnknown = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini`,
+          {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ model: 'models/nonexistent-gemini-99' }),
+          },
+        );
+        assert.equal(rejectUnknown.status, 400);
+        assert.equal(((await rejectUnknown.json()) as { code: string }).code, 'model_not_found');
+
+        const rejectIncompatible = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini`,
+          {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ model: 'models/embedding-001' }),
+          },
+        );
+        assert.equal(rejectIncompatible.status, 400);
+        assert.equal(
+          ((await rejectIncompatible.json()) as { code: string }).code,
+          'model_not_supported',
+        );
+
+        // 5. Save exact valid model -> persists verbatim
+        const saveValidModel = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini`,
+          {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ model: 'models/gemini-2.5-flash' }),
+          },
+        );
+        assert.equal(saveValidModel.status, 200);
+        const savedModelJson = (await saveValidModel.json()) as {
+          provider: { model: string | null };
+        };
+        assert.equal(savedModelJson.provider.model, 'models/gemini-2.5-flash');
+
+        // 6. Test connection succeeds and covers all error categories
+        const testOk = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+        );
+        const testOkJson = (await testOk.json()) as { success: boolean; model: string };
+        assert.equal(testOkJson.success, true);
+        assert.equal(testOkJson.model, 'models/gemini-2.5-flash');
+
+        // Incompatible model override in test -> model_not_supported
+        const testIncompat = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ model: 'models/embedding-001' }),
+          },
+        );
+        assert.equal(
+          ((await testIncompat.json()) as { errorCode: string }).errorCode,
+          'model_not_supported',
+        );
+
+        // Invalid key 400 -> authentication_error
+        simulateMode = 'invalid_key_400';
+        const testBadKey = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ apiKey: 'AIzaWrong400Key' }),
+          },
+        );
+        assert.equal(
+          ((await testBadKey.json()) as { errorCode: string }).errorCode,
+          'authentication_error',
+        );
+
+        // 403 -> permission_denied
+        simulateMode = 'permission_denied_403';
+        const testPerm = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ apiKey: 'AIzaPermDeniedKey' }),
+          },
+        );
+        assert.equal(
+          ((await testPerm.json()) as { errorCode: string }).errorCode,
+          'permission_denied',
+        );
+
+        // 429 quota -> quota_exceeded
+        simulateMode = 'quota_429';
+        const testQuota = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ apiKey: 'AIzaQuotaKey' }),
+          },
+        );
+        assert.equal(
+          ((await testQuota.json()) as { errorCode: string }).errorCode,
+          'quota_exceeded',
+        );
+
+        // 429 rate limit -> rate_limited
+        simulateMode = 'rate_limit_429';
+        const testRate = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ apiKey: 'AIzaRateKey' }),
+          },
+        );
+        assert.equal(
+          ((await testRate.json()) as { errorCode: string }).errorCode,
+          'rate_limited',
+        );
+
+        // Network failure -> provider_unavailable
+        simulateMode = 'network_error';
+        const testNetwork = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ apiKey: 'AIzaNetFailKey' }),
+          },
+        );
+        assert.equal(
+          ((await testNetwork.json()) as { errorCode: string }).errorCode,
+          'provider_unavailable',
+        );
+
+        // Empty/safety-blocked generation -> provider_error
+        simulateMode = 'ok';
+        // Warm cache first while models endpoint is ok, then trigger safety block on generateContent
+        await originalFetch(`${baseUrl}/api/v1/settings/ai-providers/gemini/models`);
+        simulateMode = 'empty_generation';
+        const testEmptyGen = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+        );
+        assert.equal(
+          ((await testEmptyGen.json()) as { errorCode: string }).errorCode,
+          'provider_error',
+        );
+      });
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });

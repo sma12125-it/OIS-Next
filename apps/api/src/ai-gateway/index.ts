@@ -19,7 +19,18 @@ export {
 } from './registry.ts';
 
 export { createMockAiAdapter, type MockAiProviderOptions } from './adapters/mock.ts';
-export { createGeminiRestAdapter, type GeminiRestAdapterOptions } from './adapters/gemini.ts';
+export {
+  buildGeminiModelPath,
+  createGeminiRestAdapter,
+  DEFAULT_GEMINI_BASE_URL,
+  evaluateGeminiModelCompatibility,
+  listGeminiModels,
+  mapGeminiErrorPayload,
+  normalizeGeminiBaseUrl,
+  type GeminiRestAdapterOptions,
+  type ListGeminiModelsOptions,
+  type ListGeminiModelsResult,
+} from './adapters/gemini.ts';
 export {
   createOpenAiCompatibleAdapter,
   type FetchLike,

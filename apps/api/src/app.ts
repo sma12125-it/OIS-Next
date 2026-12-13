@@ -3,14 +3,17 @@ import type { Express, NextFunction, Request, Response } from 'express';
 import type { ApiEnv } from '@ois/config';
 import { createAiSettingsService, type AiSettingsService } from './ai-settings/service.ts';
 import { createChiefAiService, type ChiefAiService } from './chief-ai/service.ts';
+import { createDiscoveryService, type DiscoveryService } from './discovery/service.ts';
 import { createAiSettingsRouter } from './routes/ai-settings.ts';
 import { createChiefAiRouter } from './routes/chief-ai.ts';
+import { createDiscoveryRouter } from './routes/discovery.ts';
 import { createHealthRouter } from './routes/health.ts';
 
 export interface CreateApiAppOptions {
   mountStandaloneApiHandlers?: boolean;
   aiSettingsService?: AiSettingsService;
   chiefAiService?: ChiefAiService;
+  discoveryService?: DiscoveryService;
 }
 
 export function createApiApp(
@@ -25,6 +28,9 @@ export function createApiApp(
   const aiSettingsService = options.aiSettingsService ?? createAiSettingsService({ env });
   const chiefAiService =
     options.chiefAiService ?? createChiefAiService({ env, aiSettingsService });
+  const discoveryService =
+    options.discoveryService ??
+    createDiscoveryService({ env, aiSettingsService, chiefAiService });
 
   const app = express();
 
@@ -51,6 +57,7 @@ export function createApiApp(
 
   app.use('/api/v1/health', createHealthRouter(env));
   app.use('/api/v1/chief-ai', createChiefAiRouter(chiefAiService));
+  app.use('/api/v1/discovery', createDiscoveryRouter(discoveryService));
   app.use('/api/v1/settings/ai-providers', createAiSettingsRouter(aiSettingsService));
 
   app.use('/api', (_req: Request, res: Response) => {

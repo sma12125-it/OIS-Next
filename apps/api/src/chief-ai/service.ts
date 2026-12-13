@@ -78,6 +78,7 @@ export interface ChiefAiService {
     conversationId: string,
     content: string,
     signal?: AbortSignal,
+    systemPromptOverride?: string,
   ): AsyncIterable<ChiefAiSseEvent>;
   streamRetry(conversationId: string, signal?: AbortSignal): AsyncIterable<ChiefAiSseEvent>;
 }
@@ -288,6 +289,7 @@ export function createChiefAiService(options: CreateChiefAiServiceOptions): Chie
     assistantMessage: ChiefAiMessage;
     priorHistory: ChiefAiMessage[];
     signal?: AbortSignal;
+    systemPromptOverride?: string;
   }): AsyncIterable<ChiefAiSseEvent> {
     const activeProvider = params.gateway.getActiveProvider();
     const aiMode = activeProvider.id === 'mock' ? 'mock' : 'live';
@@ -312,6 +314,9 @@ export function createChiefAiService(options: CreateChiefAiServiceOptions): Chie
         history: params.priorHistory,
         requestId: params.assistantMessage.id,
         signal: params.signal,
+        ...(params.systemPromptOverride
+          ? { systemPrompt: params.systemPromptOverride }
+          : {}),
       });
 
       for await (const event of params.gateway.stream(gatewayRequest)) {
@@ -616,6 +621,7 @@ export function createChiefAiService(options: CreateChiefAiServiceOptions): Chie
       conversationId: string,
       content: string,
       signal?: AbortSignal,
+      systemPromptOverride?: string,
     ): AsyncIterable<ChiefAiSseEvent> {
       if (activeConversationStreams.has(conversationId)) {
         throw new ChiefAiServiceError({
@@ -658,6 +664,7 @@ export function createChiefAiService(options: CreateChiefAiServiceOptions): Chie
           assistantMessage: turn.assistantMessage,
           priorHistory: turn.history,
           signal,
+          systemPromptOverride,
         });
       } finally {
         activeConversationStreams.delete(conversationId);
