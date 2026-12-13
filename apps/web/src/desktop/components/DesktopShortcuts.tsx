@@ -5,47 +5,27 @@ export interface DesktopShortcutsProps {
   windows: Record<WindowId, DesktopWindowState>;
   activeWindowId: WindowId | null;
   onOpenApp: (id: DesktopAppId) => void;
-  variant?: 'rail' | 'launcher';
 }
 
 export function DesktopShortcuts({
   windows,
   activeWindowId,
   onOpenApp,
-  variant = 'rail',
 }: DesktopShortcutsProps) {
-  const isLauncher = variant === 'launcher';
   const windowList = Object.values(windows);
 
   return (
-    <section
-      aria-label="Applications"
-      className={isLauncher ? 'space-y-4' : 'space-y-2.5'}
-    >
-      <div className={isLauncher ? 'space-y-1' : 'px-1'}>
-        <h2
-          className={
-            isLauncher
-              ? 'text-lg font-semibold tracking-tight text-ois-text'
-              : 'text-xs font-medium text-ois-text-muted'
-          }
-        >
-          {isLauncher ? 'Applications' : 'Shortcuts'}
+    <section aria-label="Applications" className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="text-lg font-semibold tracking-tight text-ois-text">
+          Applications
         </h2>
-        {isLauncher && (
-          <p className="text-sm text-ois-text-muted">
-            Select an application to open it in the workspace.
-          </p>
-        )}
+        <p className="text-sm text-ois-text-muted">
+          Select an application to open it in the workspace.
+        </p>
       </div>
 
-      <div
-        className={
-          isLauncher
-            ? 'grid grid-cols-1 gap-3 sm:grid-cols-2'
-            : 'flex flex-col gap-2.5'
-        }
-      >
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {DESKTOP_APPS.map((app) => {
           const Icon = app.icon;
           const win = windowList.find((candidate) => candidate.appId === app.id);
@@ -94,7 +74,7 @@ export function DesktopShortcuts({
                     )}
                   </div>
                   <p className="text-xs leading-relaxed text-ois-text-muted">
-                    {isLauncher ? app.description : app.subtitle}
+                    {app.description}
                   </p>
                 </div>
               </div>

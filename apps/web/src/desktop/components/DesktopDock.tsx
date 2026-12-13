@@ -12,7 +12,7 @@ export function DesktopDock({ windows, activeWindowId, onSelectApp }: DesktopDoc
 
   return (
     <footer className="shrink-0 border-t border-ois-border bg-ois-surface">
-      <div className="mx-auto max-w-7xl overflow-x-auto overscroll-x-contain">
+      <div className="w-full overflow-x-auto overscroll-x-contain">
         <nav
           aria-label="Application dock"
           className="mx-auto flex h-14 w-max min-w-full items-center justify-center gap-2 px-3 sm:px-6"

@@ -213,12 +213,12 @@ export function ApplicationWindowSurface({
           : isDesktopViewport
             ? `absolute flex flex-col overflow-hidden bg-ois-surface transition-shadow ${
                 isMaximized
-                  ? 'inset-0 rounded-none border border-ois-border'
-                  : 'rounded-lg border'
-              } ${
-                isActive
-                  ? 'border-ois-accent shadow-lg ring-1 ring-ois-accent/25'
-                  : 'border-ois-border shadow-sm'
+                  ? 'inset-0 rounded-none border-0'
+                  : `rounded-lg border ${
+                      isActive
+                        ? 'border-ois-accent shadow-lg ring-1 ring-ois-accent/25'
+                        : 'border-ois-border shadow-sm'
+                    }`
               }`
             : 'flex h-full w-full min-h-0 flex-col overflow-hidden bg-ois-surface'
       }

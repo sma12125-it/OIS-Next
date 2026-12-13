@@ -10,7 +10,7 @@ import { ApplicationWindowSurface } from './components/ApplicationWindowSurface.
 import { DesktopDock } from './components/DesktopDock.tsx';
 import { DesktopShortcuts } from './components/DesktopShortcuts.tsx';
 import { DesktopTopBar } from './components/DesktopTopBar.tsx';
-import { DesktopShell } from './DesktopShell.tsx';
+import { DesktopEmptyWorkspace, DesktopShell } from './DesktopShell.tsx';
 import {
   createPointerCaptureController,
   isInteractiveTitleBarTarget,
@@ -653,9 +653,82 @@ describe('M1-003 Desktop Workspace UX Integration & Accessibility', () => {
     const shellHtml = renderToStaticMarkup(createElement(DesktopShell));
     assert.ok(shellHtml.includes('<header'));
     assert.ok(shellHtml.includes('<main'));
-    assert.ok(shellHtml.includes('aria-label="Desktop shortcuts"'));
+    assert.ok(!shellHtml.includes('aria-label="Desktop shortcuts"'));
+    assert.ok(!shellHtml.includes('<aside'));
     assert.ok(shellHtml.includes('<footer'));
     assert.ok(shellHtml.includes('aria-label="Application dock"'));
     assert.ok(shellHtml.includes('Runtime &amp; Database Readiness'));
+  });
+});
+
+describe('M1-004 Full-Width Desktop Workspace & Dock Navigation Simplification', () => {
+  const noop = () => {};
+
+  it('18. removes desktop Shortcuts sidebar and max-w-7xl constraints so workspace, TopBar, and Dock span full width', () => {
+    const shellHtml = renderToStaticMarkup(createElement(DesktopShell));
+    assert.ok(!shellHtml.includes('aria-label="Desktop shortcuts"'));
+    assert.ok(!shellHtml.includes('<aside'));
+    assert.ok(!shellHtml.includes('>Shortcuts<'));
+    assert.ok(!shellHtml.includes('max-w-7xl'));
+    assert.ok(shellHtml.includes('flex h-dvh w-full flex-col overflow-hidden'));
+    assert.ok(shellHtml.includes('relative flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden'));
+  });
+
+  it('19. Dock acts as single persistent desktop launcher to open, focus, minimize, and restore apps', () => {
+    const store = createDesktopStore('light');
+    const systemId = store.getState().windowOrder[0];
+
+    // Closed app -> open via Dock
+    store.getState().toggleDockApp('settings');
+    const settingsWin = selectWindowByAppId(store.getState(), 'settings');
+    assert.ok(settingsWin);
+    assert.equal(store.getState().activeWindowId, settingsWin.windowId);
+
+    // Background open app -> focus via Dock
+    store.getState().toggleDockApp('system-status');
+    assert.equal(store.getState().activeWindowId, systemId);
+
+    // Active app -> minimize via Dock
+    store.getState().toggleDockApp('system-status');
+    assert.equal(store.getState().windows[systemId].state, 'minimized');
+    assert.equal(store.getState().activeWindowId, settingsWin.windowId);
+
+    // Minimized app -> restore via Dock
+    store.getState().toggleDockApp('system-status');
+    assert.equal(store.getState().windows[systemId].state, 'normal');
+    assert.equal(store.getState().activeWindowId, systemId);
+  });
+
+  it('20. empty workspace avoids duplicate launch buttons and preserves mobile launcher', () => {
+    const emptyClosedHtml = renderToStaticMarkup(
+      createElement(DesktopEmptyWorkspace, { hasOpenWindows: false }),
+    );
+    assert.ok(!emptyClosedHtml.includes('<button'));
+    assert.ok(!emptyClosedHtml.includes('Open System Status'));
+    assert.ok(!emptyClosedHtml.includes('Open Settings'));
+    assert.ok(emptyClosedHtml.includes('Launch an application from the Dock below.'));
+
+    const emptyMinimizedHtml = renderToStaticMarkup(
+      createElement(DesktopEmptyWorkspace, { hasOpenWindows: true }),
+    );
+    assert.ok(!emptyMinimizedHtml.includes('<button'));
+    assert.ok(!emptyMinimizedHtml.includes('Restore System Status'));
+    assert.ok(emptyMinimizedHtml.includes('Select an application in the Dock below to restore its window'));
+
+    // Mobile launcher remains functional and renders full app cards
+    const store = createDesktopStore('light');
+    store.getState().minimizeAllWindows();
+    const state = store.getState();
+    const mobileLauncherHtml = renderToStaticMarkup(
+      createElement(DesktopShortcuts, {
+        windows: state.windows,
+        activeWindowId: state.activeWindowId,
+        onOpenApp: noop,
+      }),
+    );
+    assert.ok(mobileLauncherHtml.includes('aria-label="Applications"'));
+    assert.ok(mobileLauncherHtml.includes('>System Status<'));
+    assert.ok(mobileLauncherHtml.includes('>Settings<'));
+    assert.ok(mobileLauncherHtml.includes('>Minimized<'));
   });
 });

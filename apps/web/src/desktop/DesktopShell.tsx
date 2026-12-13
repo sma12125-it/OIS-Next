@@ -4,7 +4,7 @@ import { ApplicationWindowSurface } from './components/ApplicationWindowSurface.
 import { DesktopDock } from './components/DesktopDock.tsx';
 import { DesktopShortcuts } from './components/DesktopShortcuts.tsx';
 import { DesktopTopBar } from './components/DesktopTopBar.tsx';
-import { DESKTOP_APPS, getDesktopApp } from './registry.ts';
+import { getDesktopApp } from './registry.ts';
 import { useDesktopStore } from './store.ts';
 import type { DesktopWindowState } from './types.ts';
 
@@ -32,6 +32,25 @@ function useDesktopViewport(): boolean {
   return isDesktop;
 }
 
+export function DesktopEmptyWorkspace({ hasOpenWindows }: { hasOpenWindows: boolean }) {
+  return (
+    <div className="hidden md:flex h-full w-full items-center justify-center overflow-y-auto p-6">
+      <div className="w-full max-w-md rounded-lg border border-ois-border bg-ois-surface p-8 text-center">
+        <div className="space-y-2">
+          <h1 className="text-xl font-semibold tracking-tight text-ois-text text-balance">
+            OIS Web Desktop Environment
+          </h1>
+          <p className="text-sm leading-relaxed text-ois-text-muted">
+            {hasOpenWindows
+              ? 'All open applications are minimized. Select an application in the Dock below to restore its window, or use Return in the Top Bar.'
+              : 'No applications are currently open. Launch an application from the Dock below.'}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function DesktopShell() {
   const windowOrder = useDesktopStore((state) => state.windowOrder);
   const activeWindowId = useDesktopStore((state) => state.activeWindowId);
@@ -52,7 +71,7 @@ export function DesktopShell() {
   const setTheme = useDesktopStore((state) => state.setTheme);
 
   const isDesktopViewport = useDesktopViewport();
-  const stageRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     applyThemeToDocument(theme, { persist: false });
@@ -102,7 +121,7 @@ export function DesktopShell() {
   const hasVisibleMobileApp = Boolean(activeWindow && activeWindow.state !== 'minimized');
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden bg-ois-bg text-ois-text">
+    <div className="flex h-dvh w-full flex-col overflow-hidden bg-ois-bg text-ois-text">
       <DesktopTopBar
         activeWindowId={activeWindowId}
         windowOrder={windowOrder}
@@ -113,94 +132,46 @@ export function DesktopShell() {
         onSelectApp={openApp}
       />
 
-      <main className="flex-1 min-h-0 overflow-hidden">
-        <div className="mx-auto flex h-full max-w-7xl flex-col md:flex-row md:gap-6 md:p-6">
-          <aside
-            aria-label="Desktop shortcuts"
-            className="hidden md:block md:w-56 lg:w-64 shrink-0 overflow-y-auto"
-          >
+      <main
+        ref={stageRef}
+        className="relative flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden"
+      >
+        {!hasVisibleMobileApp && (
+          <div className="h-full overflow-y-auto p-4 md:hidden">
             <DesktopShortcuts
               windows={windows}
               activeWindowId={activeWindowId}
               onOpenApp={openApp}
-              variant="rail"
             />
-          </aside>
-
-          <div
-            ref={stageRef}
-            className="relative flex-1 min-h-0 min-w-0 flex flex-col overflow-hidden"
-          >
-            {!hasVisibleMobileApp && (
-              <div className="h-full overflow-y-auto p-4 md:hidden">
-                <DesktopShortcuts
-                  windows={windows}
-                  activeWindowId={activeWindowId}
-                  onOpenApp={openApp}
-                  variant="launcher"
-                />
-              </div>
-            )}
-
-            {!hasVisibleWindowOnDesktop && (
-              <div className="hidden md:flex h-full items-center justify-center overflow-y-auto rounded-lg border border-ois-border bg-ois-surface p-8">
-                <div className="max-w-md space-y-4 text-center">
-                  <div className="space-y-2">
-                    <h1 className="text-xl font-semibold tracking-tight text-ois-text text-balance">
-                      OIS Web Desktop Environment
-                    </h1>
-                    <p className="text-sm leading-relaxed text-ois-text-muted">
-                      {openWindows.length > 0
-                        ? 'Minimized applications stay active in the dock. Restore a minimized window or open an application below.'
-                        : 'No applications are currently open. Launch an application from Shortcuts or the Dock below.'}
-                    </p>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                    {DESKTOP_APPS.map((app) => {
-                      const Icon = app.icon;
-                      const isOpen = openWindows.some((win) => win.appId === app.id);
-                      return (
-                        <button
-                          key={app.id}
-                          type="button"
-                          onClick={() => openApp(app.id)}
-                          className="inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-ois-border bg-ois-surface-subtle px-4 py-2 text-sm font-medium text-ois-text transition-colors hover:bg-ois-surface-hover whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ois-focus-ring"
-                        >
-                          <Icon className="h-4 w-4 shrink-0 text-ois-accent" aria-hidden="true" />
-                          <span>{isOpen ? `Restore ${app.title}` : `Open ${app.title}`}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {openWindows.map((win) => {
-              const app = getDesktopApp(win.appId);
-              const AppComponent = app.component;
-              return (
-                <ApplicationWindowSurface
-                  key={win.windowId}
-                  app={app}
-                  windowState={win}
-                  isActive={activeWindowId === win.windowId && win.state !== 'minimized'}
-                  isDesktopViewport={isDesktopViewport}
-                  workspaceSize={workspaceSize}
-                  onFocus={() => focusWindow(win.windowId)}
-                  onMinimize={() => minimizeWindow(win.windowId)}
-                  onToggleMaximize={() => toggleMaximizeWindow(win.windowId)}
-                  onClose={() => closeWindow(win.windowId)}
-                  onMove={(x, y) => moveWindow(win.windowId, x, y)}
-                  onResize={(bounds) => resizeWindow(win.windowId, bounds)}
-                >
-                  <AppComponent />
-                </ApplicationWindowSurface>
-              );
-            })}
           </div>
-        </div>
+        )}
+
+        {!hasVisibleWindowOnDesktop && (
+          <DesktopEmptyWorkspace hasOpenWindows={openWindows.length > 0} />
+        )}
+
+        {openWindows.map((win) => {
+          const app = getDesktopApp(win.appId);
+          const AppComponent = app.component;
+          return (
+            <ApplicationWindowSurface
+              key={win.windowId}
+              app={app}
+              windowState={win}
+              isActive={activeWindowId === win.windowId && win.state !== 'minimized'}
+              isDesktopViewport={isDesktopViewport}
+              workspaceSize={workspaceSize}
+              onFocus={() => focusWindow(win.windowId)}
+              onMinimize={() => minimizeWindow(win.windowId)}
+              onToggleMaximize={() => toggleMaximizeWindow(win.windowId)}
+              onClose={() => closeWindow(win.windowId)}
+              onMove={(x, y) => moveWindow(win.windowId, x, y)}
+              onResize={(bounds) => resizeWindow(win.windowId, bounds)}
+            >
+              <AppComponent />
+            </ApplicationWindowSurface>
+          );
+        })}
       </main>
 
       <DesktopDock

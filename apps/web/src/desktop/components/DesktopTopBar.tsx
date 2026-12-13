@@ -46,7 +46,7 @@ export function DesktopTopBar({
 
   return (
     <header className="shrink-0 border-b border-ois-border bg-ois-surface">
-      <div className="mx-auto flex h-12 md:h-14 max-w-7xl items-center justify-between gap-2 sm:gap-6 px-4 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr]">
+      <div className="flex h-12 md:h-14 w-full items-center justify-between gap-2 sm:gap-6 px-4 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr]">
         <div className="flex items-center justify-self-start min-w-0">
           <button
             type="button"
