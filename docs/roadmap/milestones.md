@@ -18,13 +18,13 @@ The roadmap reflects the latest reviewed GitHub `main` state. Implementation pre
 |---|---|---|
 | M1-001 | Desktop Shell Foundation | Completed — Reviewed and Accepted |
 | M1-002 | Central Window Manager | Completed — Reviewed and Accepted |
-| M1-003 | Desktop Workspace UX Integration & Polish | Implementation present; final acceptance pending |
-| M1-004 | Full-Width Desktop Workspace & Navigation Simplification | Implementation committed in `b96157882616c6fd184bc7cfea1af8963c6de742`; final acceptance pending |
-| M1-005 | Desktop Acceptance, Documentation Reconciliation & M1 Release Gate | Ready for Implementation |
+| M1-003 | Desktop Workspace UX Integration & Polish | Pending acceptance — automated checks reported passing; browser verification blocked |
+| M1-004 | Full-Width Desktop Workspace & Navigation Simplification | Implementation committed; automated checks reported passing; browser verification blocked |
+| M1-005 | Desktop Acceptance, Documentation Reconciliation & M1 Release Gate | Executed — automated checks reported passing; browser acceptance blocked |
 
 ### M1 Release Gate
 
-M1 is not formally complete until M1-003 and M1-004 have evidence-based acceptance decisions, required browser checks are completed or explicitly recorded as blocked, the task documents are reconciled, and relevant tests/typecheck/lint/build results are recorded.
+M1 remains Pending. The 2026-12-13 Google AI Studio execution report records 20/20 web tests, 3/3 config tests, lint/typecheck exit 0, and production build exit 0. Live browser checks were not run because browser binaries were unavailable. Desktop/mobile behavior, Dock and Top Bar interactions, LTR/RTL, light/dark, keyboard/accessibility, pointer interactions, and reduced-motion behavior therefore remain unverified. M1-003 and M1-004 must not be accepted until those checks are completed.
 
 ## Future Milestones
 
