@@ -74,6 +74,22 @@ describe('Bilingual Localization (English / Persian) & RTL Support', () => {
       translateApiErrorMessage('fa', 'encryption_key_missing', 'Fallback'),
       FA_TRANSLATIONS['errors.encryption_key_missing'],
     );
+    for (const code of [
+      'api_key_missing',
+      'permission_denied',
+      'model_not_found',
+      'model_not_supported',
+      'quota_exceeded',
+    ] as const) {
+      assert.equal(
+        translateApiErrorMessage('en', code, 'Fallback'),
+        EN_TRANSLATIONS[`errors.${code}`],
+      );
+      assert.equal(
+        translateApiErrorMessage('fa', code, 'Fallback'),
+        FA_TRANSLATIONS[`errors.${code}`],
+      );
+    }
     assert.equal(
       translateApiErrorMessage('fa', 'unknown_code', 'Custom fallback'),
       'Custom fallback',

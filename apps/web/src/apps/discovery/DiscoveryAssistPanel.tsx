@@ -348,7 +348,7 @@ export function DiscoveryAssistPanel({
               >
                 <div className="mb-1 flex items-center justify-between gap-2 text-[11px] text-ois-text-muted tabular-nums">
                   <span className="font-semibold text-ois-text-secondary">
-                    {isUser ? t('chiefAi.you') : t('chiefAi.title')}
+                    {isUser ? t('chiefAi.senderYou') : t('chiefAi.title')}
                   </span>
                   <span>{formatTime(msg.createdAt)}</span>
                 </div>
@@ -356,7 +356,7 @@ export function DiscoveryAssistPanel({
                   dir="auto"
                   className="whitespace-pre-wrap break-words leading-relaxed text-ois-text"
                 >
-                  {msg.content || (msg.status === 'streaming' ? t('chiefAi.thinking') : '')}
+                  {msg.content || (msg.status === 'streaming' ? t('chiefAi.formulating') : '')}
                 </div>
               </div>
             );
@@ -371,7 +371,7 @@ export function DiscoveryAssistPanel({
               className="inline-flex items-center gap-1.5 rounded-md border border-ois-border bg-ois-surface px-2.5 py-1 text-xs font-medium text-ois-text-secondary hover:bg-ois-surface-hover"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" />
-              <span>{t('chiefAi.retry')}</span>
+              <span>{t('chiefAi.retryResponse')}</span>
             </button>
           </div>
         )}

@@ -102,11 +102,16 @@ export function normalizeGeminiBaseUrl(rawBaseUrl?: string): string {
 
   try {
     const parsed = new URL(trimmed);
-    if (
-      parsed.hostname === 'generativelanguage.googleapis.com' &&
-      (parsed.pathname === '' || parsed.pathname === '/')
-    ) {
-      return `${trimmed}/v1beta`;
+    if (parsed.hostname === 'generativelanguage.googleapis.com') {
+      if (parsed.pathname === '' || parsed.pathname === '/') {
+        return `${trimmed}/v1beta`;
+      }
+      if (parsed.pathname === '/v1beta/models') {
+        return `${parsed.origin}/v1beta`;
+      }
+      if (parsed.pathname === '/v1/models') {
+        return `${parsed.origin}/v1`;
+      }
     }
   } catch {
     // Keep provided string if URL parsing fails; validation catches invalid URLs earlier
@@ -323,7 +328,11 @@ export function evaluateGeminiModelCompatibility(
     };
   }
 
-  if (/(^|\/)(imagen|veo|embedding|text-embedding|aqa)|-(tts|image-generation|image)(-|$)/i.test(modelId)) {
+  if (
+    /(^|\/)(imagen|veo|embedding|text-embedding|aqa)|-(tts|image-generation|image|native-audio)(-|$)/i.test(
+      modelId,
+    )
+  ) {
     return {
       compatible: false,
       reason: 'Specialized non-text model is not compatible with Chief AI text chat.',
@@ -442,6 +451,33 @@ export async function listGeminiModels(
         rawText = await response.text();
         payload = JSON.parse(rawText) as RawGeminiModelsListResponse;
       } catch (error) {
+        if (options.signal?.aborted) {
+          throw new AiGatewayError({
+            code: 'aborted',
+            message: 'Gemini model discovery was cancelled.',
+            provider,
+            cause: error,
+          });
+        }
+        if (
+          timeoutController.signal.aborted ||
+          (error instanceof Error && error.name === 'TimeoutError')
+        ) {
+          throw new AiGatewayError({
+            code: 'timeout',
+            message: 'Timed out while retrieving models from Google Gemini.',
+            provider,
+            cause: error,
+          });
+        }
+        if (isAbortOrTimeoutError(error)) {
+          throw new AiGatewayError({
+            code: 'aborted',
+            message: 'Gemini model discovery was cancelled.',
+            provider,
+            cause: error,
+          });
+        }
         throw new AiGatewayError({
           code: 'provider_error',
           message: 'Google Gemini returned malformed JSON while listing models.',
@@ -680,6 +716,9 @@ export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}):
         const rawText = await response.text();
         payload = JSON.parse(rawText) as GeminiResponsePayload;
       } catch (error) {
+        if (isAbortOrTimeoutError(error)) {
+          throw error;
+        }
         throw new AiGatewayError({
           code: 'provider_error',
           message: `AI provider "${id}" returned malformed JSON.`,
@@ -771,38 +810,31 @@ export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}):
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let sseDataBuffer = '';
+      let nonSseJsonBuffer = '';
       let finishReason: 'stop' | 'length' = 'stop';
       let lastUsage: AiAdapterStreamChunk['usage'] | undefined;
       let emittedTextCount = 0;
 
-      const processLine = (rawLine: string): {
+      const parsePayloadObject = (
+        rawJson: string,
+      ): {
         text?: string;
         finish?: string;
         usage?: AiAdapterStreamChunk['usage'];
       } | null => {
-        const line = rawLine.trim();
-        if (!line) {
-          return null;
-        }
-
-        let jsonStr: string;
-        if (line.startsWith('data:')) {
-          const data = line.slice(5).trim();
-          if (!data || data === '[DONE]') {
-            return null;
-          }
-          jsonStr = data;
-        } else if (line.startsWith('{')) {
-          // Handle non-SSE JSON error objects delivered directly on the stream body
-          jsonStr = line;
-        } else {
-          return null;
-        }
-
-        let payload: GeminiResponsePayload;
+        let parsedJson: unknown;
         try {
-          payload = JSON.parse(jsonStr) as GeminiResponsePayload;
+          parsedJson = JSON.parse(rawJson);
         } catch {
+          return null;
+        }
+
+        const payload: GeminiResponsePayload | undefined = Array.isArray(parsedJson)
+          ? (parsedJson[0] as GeminiResponsePayload | undefined)
+          : (parsedJson as GeminiResponsePayload | undefined);
+
+        if (!payload || typeof payload !== 'object') {
           return null;
         }
 
@@ -833,6 +865,61 @@ export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}):
             : {}),
           ...(usage ? { usage } : {}),
         };
+      };
+
+      const processLine = (
+        rawLine: string,
+      ): {
+        text?: string;
+        finish?: string;
+        usage?: AiAdapterStreamChunk['usage'];
+      } | null => {
+        const line = rawLine.trim();
+        if (!line) {
+          if (sseDataBuffer.length > 0) {
+            const flushed = parsePayloadObject(sseDataBuffer);
+            sseDataBuffer = '';
+            return flushed;
+          }
+          return null;
+        }
+
+        if (line.startsWith('data:')) {
+          nonSseJsonBuffer = '';
+          const data = line.slice(5).trim();
+          if (!data || data === '[DONE]') {
+            sseDataBuffer = '';
+            return null;
+          }
+          const combined = sseDataBuffer ? `${sseDataBuffer}\n${data}` : data;
+          const immediate = parsePayloadObject(combined);
+          if (immediate !== null) {
+            sseDataBuffer = '';
+            return immediate;
+          }
+          sseDataBuffer = combined;
+          return null;
+        }
+
+        if (
+          line.startsWith('event:') ||
+          line.startsWith('id:') ||
+          line.startsWith('retry:') ||
+          line.startsWith(':')
+        ) {
+          return null;
+        }
+
+        if (nonSseJsonBuffer.length > 0 || line.startsWith('{') || line.startsWith('[')) {
+          nonSseJsonBuffer = nonSseJsonBuffer ? `${nonSseJsonBuffer}\n${line}` : line;
+          const parsedNonSse = parsePayloadObject(nonSseJsonBuffer);
+          if (parsedNonSse !== null) {
+            nonSseJsonBuffer = '';
+            return parsedNonSse;
+          }
+        }
+
+        return null;
       };
 
       try {
@@ -894,6 +981,40 @@ export function createGeminiRestAdapter(options: GeminiRestAdapterOptions = {}):
             }
             if (parsed.usage) {
               lastUsage = parsed.usage;
+            }
+          }
+        }
+
+        if (sseDataBuffer.length > 0) {
+          const flushed = parsePayloadObject(sseDataBuffer);
+          sseDataBuffer = '';
+          if (flushed) {
+            if (flushed.text) {
+              emittedTextCount += 1;
+              yield { text: flushed.text };
+            }
+            if (flushed.finish) {
+              finishReason = mapFinishReason(flushed.finish);
+            }
+            if (flushed.usage) {
+              lastUsage = flushed.usage;
+            }
+          }
+        }
+
+        if (nonSseJsonBuffer.length > 0) {
+          const flushedNonSse = parsePayloadObject(nonSseJsonBuffer);
+          nonSseJsonBuffer = '';
+          if (flushedNonSse) {
+            if (flushedNonSse.text) {
+              emittedTextCount += 1;
+              yield { text: flushedNonSse.text };
+            }
+            if (flushedNonSse.finish) {
+              finishReason = mapFinishReason(flushedNonSse.finish);
+            }
+            if (flushedNonSse.usage) {
+              lastUsage = flushedNonSse.usage;
             }
           }
         }

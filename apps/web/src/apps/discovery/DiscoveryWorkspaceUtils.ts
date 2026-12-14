@@ -127,7 +127,7 @@ export function getGoalStatusTranslationKey(status: BusinessGoalStatus): Transla
 export function getGoalStatusTone(status: BusinessGoalStatus): SemanticTone {
   switch (status) {
     case 'validated':
-      return 'healthy';
+      return 'nominal';
     case 'in_review':
       return 'attention';
     case 'draft':
@@ -159,7 +159,7 @@ export function getValidationStatusTone(status: DiscoveryValidationStatus): Sema
       return 'attention';
     case 'ready_for_approval':
     case 'validated':
-      return 'healthy';
+      return 'nominal';
   }
 }
 

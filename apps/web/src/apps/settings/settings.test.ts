@@ -177,6 +177,44 @@ describe('SettingsApp Language & AI Provider Management UI', () => {
     assert.ok(noKeyHtml.includes(escapeHtml(EN_TRANSLATIONS['settings.provider.geminiKeyRequiredHint'])));
     assert.ok(!noKeyHtml.includes('ai-models-list-gemini'));
 
+    const noKeyFaHtml = renderToStaticMarkup(
+      createElement(LocaleOverrideProvider, {
+        locale: 'fa',
+        children: createElement(SettingsApp, {
+          initialAiSettings: noKeySettings,
+          skipAiSettingsFetch: true,
+        }),
+      }),
+    );
+    assert.ok(noKeyFaHtml.includes(escapeHtml(FA_TRANSLATIONS['settings.provider.geminiKeyRequiredHint'])));
+
+    const emptyCompatibleHtml = renderToStaticMarkup(
+      createElement(SettingsApp, {
+        initialAiSettings: SAMPLE_AI_SETTINGS,
+        initialGeminiModels: {
+          provider: 'gemini',
+          fetchedAt: '2026-12-13T00:00:00.000Z',
+          compatibleCount: 0,
+          totalCount: 1,
+          models: [
+            {
+              id: 'models/embedding-001',
+              displayName: 'Embedding 001',
+              description: null,
+              supportedMethods: ['embedContent'],
+              inputTokenLimit: 2048,
+              outputTokenLimit: null,
+              compatible: false,
+              incompatibilityReason: 'Does not support generateContent text generation.',
+            },
+          ],
+        },
+        defaultGeminiPickerOpen: true,
+        skipAiSettingsFetch: true,
+      }),
+    );
+    assert.ok(emptyCompatibleHtml.includes(escapeHtml(EN_TRANSLATIONS['settings.provider.geminiNoCompatible'])));
+
     const discoveredModels = {
       provider: 'gemini' as const,
       fetchedAt: '2026-12-13T00:00:00.000Z',
@@ -255,6 +293,25 @@ describe('SettingsApp Language & AI Provider Management UI', () => {
     );
     assert.ok(retiredFaHtml.includes('models/gemini-1.0-retired'));
     assert.ok(retiredFaHtml.includes('در دسترس نیست یا سازگار نیست'));
+
+    // Refresh failure preserves the existing selected model, previous discovered metadata, and avoids false retired-model warnings
+    const refreshErrorHtml = renderToStaticMarkup(
+      createElement(SettingsApp, {
+        initialAiSettings: {
+          ...SAMPLE_AI_SETTINGS,
+          providers: SAMPLE_AI_SETTINGS.providers.map((p) =>
+            p.provider === 'gemini' ? { ...p, model: 'models/gemini-2.5-flash' } : p,
+          ),
+        },
+        initialGeminiModels: discoveredModels,
+        initialGeminiDiscoveryError: EN_TRANSLATIONS['errors.provider_unavailable'],
+        skipAiSettingsFetch: true,
+      }),
+    );
+    assert.ok(refreshErrorHtml.includes(escapeHtml(EN_TRANSLATIONS['errors.provider_unavailable'])));
+    assert.ok(refreshErrorHtml.includes('Gemini 2.5 Flash'));
+    assert.ok(refreshErrorHtml.includes('models/gemini-2.5-flash'));
+    assert.ok(!refreshErrorHtml.includes('not available or incompatible'));
   });
 
   it('4. filters compatible Gemini models case-insensitively by ID, display name, and description', async () => {

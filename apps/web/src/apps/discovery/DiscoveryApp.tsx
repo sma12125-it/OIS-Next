@@ -529,7 +529,7 @@ export function DiscoveryApp({
   if (isDatabaseUnavailable) {
     return (
       <div className="flex h-full items-center justify-center rounded-lg border border-ois-border bg-ois-surface p-6">
-        <Surface padding="lg" className="max-w-md text-center space-y-3">
+        <Surface className="p-6 max-w-md text-center space-y-3">
           <h2 className="text-base font-semibold text-ois-text">
             {t('discovery.dbUnavailableTitle')}
           </h2>
@@ -868,7 +868,7 @@ export function DiscoveryApp({
             </div>
           ) : !activeProject || !goalDraft ? (
             <div className="flex flex-1 items-center justify-center p-6">
-              <Surface padding="lg" className="max-w-lg text-center space-y-3">
+              <Surface className="p-6 max-w-lg text-center space-y-3">
                 <h3 className="text-base font-semibold text-ois-text">
                   {t('discovery.noProjectsTitle')}
                 </h3>

@@ -307,6 +307,9 @@ describe('M3 Discovery Desktop Application & Bilingual UI', () => {
       type: 'session',
       conversationId: 'conv-1',
       conversationTitle: 'Discovery · Support Triage',
+      aiMode: 'mock',
+      provider: 'mock',
+      model: 'mock-ois-v1',
       userMessage: {
         id: 'm3',
         conversationId: 'conv-1',
@@ -341,6 +344,7 @@ describe('M3 Discovery Desktop Application & Bilingual UI', () => {
       conversationId: 'conv-1',
       messageId: 'm4',
       text: 'Consider CRM throttling.',
+      index: 0,
     });
     assert.equal(withDelta?.conversation?.messages.length, 4);
     assert.equal(withDelta?.conversation?.messages[3]?.content, 'Consider CRM throttling.');
@@ -378,17 +382,16 @@ describe('M3 Discovery Desktop Application & Bilingual UI', () => {
     };
 
     const enHtml = renderToStaticMarkup(
-      createElement(
-        LocaleOverrideProvider,
-        { locale: 'en' },
-        createElement(DiscoveryApp, {
+      createElement(LocaleOverrideProvider, {
+        locale: 'en',
+        children: createElement(DiscoveryApp, {
           initialStatus: MOCK_STATUS,
           initialProjects: [summary],
           initialActiveProject: detail,
           initialStage: 'validation',
           skipInitialFetch: true,
         }),
-      ),
+      }),
     );
 
     assert.ok(enHtml.includes('Support Triage Modernization'));
@@ -400,17 +403,16 @@ describe('M3 Discovery Desktop Application & Bilingual UI', () => {
     assert.ok(!enHtml.includes('border-l-4'));
 
     const faHtml = renderToStaticMarkup(
-      createElement(
-        LocaleOverrideProvider,
-        { locale: 'fa' },
-        createElement(DiscoveryApp, {
+      createElement(LocaleOverrideProvider, {
+        locale: 'fa',
+        children: createElement(DiscoveryApp, {
           initialStatus: MOCK_STATUS,
           initialProjects: [summary],
           initialActiveProject: detail,
           initialStage: 'overview',
           skipInitialFetch: true,
         }),
-      ),
+      }),
     );
 
     assert.ok(faHtml.includes('پروژه‌های اکتشاف'));

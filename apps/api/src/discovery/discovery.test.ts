@@ -41,6 +41,7 @@ import type {
   PrepareRetryResult,
   UpdateAssistantMessageInput,
 } from '../chief-ai/repository.ts';
+import { createAiSettingsService } from '../ai-settings/service.ts';
 import { createChiefAiService } from '../chief-ai/service.ts';
 import { DEFAULT_CONVERSATION_TITLE } from '../chief-ai/prompts.ts';
 import type { DiscoverySuggestionCandidate } from './aiExtraction.ts';
@@ -950,32 +951,7 @@ describe('M3 Discovery & Business Goal Backend', () => {
       gateway,
       repository: convStore.repo,
     });
-    const aiSettingsService = {
-      async resolveRuntimeAiConfig() {
-        return {
-          mode: 'mock' as const,
-          provider: 'mock' as const,
-          model: 'mock-ois-v1',
-          configured: true,
-          source: 'env' as const,
-          apiKey: null,
-          baseUrl: null,
-          message: 'Mock active',
-        };
-      },
-      async getSettings() {
-        throw new Error('unused');
-      },
-      async updateSettings() {
-        throw new Error('unused');
-      },
-      async testConnection() {
-        throw new Error('unused');
-      },
-      async listProviderModels() {
-        throw new Error('unused');
-      },
-    };
+    const aiSettingsService = createAiSettingsService({ env, repository: null });
 
     const discoveryService = createDiscoveryService({
       env,

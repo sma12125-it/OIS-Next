@@ -754,6 +754,7 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
     const env = parseApiEnv({
       OIS_ENCRYPTION_KEY: TEST_HEX_KEY_K1,
       OIS_ENCRYPTION_KEY_ID: 'k1',
+      AI_TIMEOUT_MS: '40',
     });
 
     const aiSettingsService = createAiSettingsService({
@@ -771,6 +772,7 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
 
     const validKey = 'AIzaSyValidGeminiDiscoveryTest01';
     const originalFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
 
     let simulateMode:
       | 'ok'
@@ -779,7 +781,10 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
       | 'quota_429'
       | 'rate_limit_429'
       | 'network_error'
-      | 'empty_generation' = 'ok';
+      | 'empty_generation'
+      | 'gen_not_found_404'
+      | 'gen_malformed_json'
+      | 'gen_timeout' = 'ok';
 
     globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -788,6 +793,7 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
       }
 
       assert.ok(!url.includes(validKey));
+      requestedUrls.push(url);
 
       if (simulateMode === 'network_error') {
         throw new TypeError('connect ECONNREFUSED');
@@ -859,6 +865,14 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
                 outputTokenLimit: 65536,
               },
               {
+                name: 'models/gemini-2.5-pro',
+                displayName: 'Gemini 2.5 Pro',
+                description: 'Reasoning model',
+                supportedGenerationMethods: ['generateContent', 'countTokens'],
+                inputTokenLimit: 2097152,
+                outputTokenLimit: 65536,
+              },
+              {
                 name: 'models/embedding-001',
                 displayName: 'Embedding 001',
                 supportedGenerationMethods: ['embedContent'],
@@ -869,8 +883,38 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
         );
       }
 
+      if (url.includes(':streamGenerateContent')) {
+        const sse = `data: ${JSON.stringify({
+          candidates: [{ content: { parts: [{ text: `Streamed from ${url}` }] }, finishReason: 'STOP' }],
+        })}\n\n`;
+        return new Response(sse, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+      }
+
       if (url.includes(':generateContent')) {
-        assert.ok(url.includes('/models/gemini-2.5-flash:generateContent'));
+        if (simulateMode === 'gen_not_found_404') {
+          return new Response(
+            JSON.stringify({
+              error: {
+                code: 404,
+                message: 'Requested model was retired.',
+                status: 'NOT_FOUND',
+              },
+            }),
+            { status: 404 },
+          );
+        }
+        if (simulateMode === 'gen_malformed_json') {
+          return new Response('<html>bad upstream</html>', { status: 200 });
+        }
+        if (simulateMode === 'gen_timeout') {
+          return new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener(
+              'abort',
+              () => reject(init.signal?.reason ?? new DOMException('Timed out', 'TimeoutError')),
+              { once: true },
+            );
+          });
+        }
         if (simulateMode === 'empty_generation') {
           return new Response(
             JSON.stringify({ promptFeedback: { blockReason: 'SAFETY' } }),
@@ -934,8 +978,8 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
           totalCount: number;
           models: Array<{ id: string; compatible: boolean }>;
         };
-        assert.equal(discoverJson.compatibleCount, 1);
-        assert.equal(discoverJson.totalCount, 2);
+        assert.equal(discoverJson.compatibleCount, 2);
+        assert.equal(discoverJson.totalCount, 3);
 
         // 4. Reject unknown model & incompatible model (never silently substitute)
         const rejectUnknown = await originalFetch(
@@ -978,7 +1022,7 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
         };
         assert.equal(savedModelJson.provider.model, 'models/gemini-2.5-flash');
 
-        // 6. Test connection succeeds and covers all error categories
+        // 6. Test connection succeeds (calls :generateContent) and covers all error categories
         const testOk = await originalFetch(
           `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
           { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
@@ -986,6 +1030,7 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
         const testOkJson = (await testOk.json()) as { success: boolean; model: string };
         assert.equal(testOkJson.success, true);
         assert.equal(testOkJson.model, 'models/gemini-2.5-flash');
+        assert.ok(requestedUrls.some((u) => u.includes('/models/gemini-2.5-flash:generateContent')));
 
         // Incompatible model override in test -> model_not_supported
         const testIncompat = await originalFetch(
@@ -1061,8 +1106,20 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
           'rate_limited',
         );
 
-        // Network failure -> provider_unavailable
+        // Network failure -> provider_unavailable AND preserves previously saved Gemini model
         simulateMode = 'network_error';
+        const failedRefresh = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/models`,
+        );
+        assert.equal(failedRefresh.status, 503);
+        const settingsAfterRefreshErr = (await (
+          await originalFetch(`${baseUrl}/api/v1/settings/ai-providers`)
+        ).json()) as { providers: Array<{ provider: string; model: string | null }> };
+        assert.equal(
+          settingsAfterRefreshErr.providers.find((p) => p.provider === 'gemini')?.model,
+          'models/gemini-2.5-flash',
+        );
+
         const testNetwork = await originalFetch(
           `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
           {
@@ -1076,10 +1133,34 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
           'provider_unavailable',
         );
 
-        // Empty/safety-blocked generation -> provider_error
+        // Warm cache while ok, then test :generateContent failures (404, malformed JSON, timeout, safety block)
         simulateMode = 'ok';
-        // Warm cache first while models endpoint is ok, then trigger safety block on generateContent
         await originalFetch(`${baseUrl}/api/v1/settings/ai-providers/gemini/models`);
+
+        simulateMode = 'gen_not_found_404';
+        const testGen404 = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+        );
+        assert.equal(((await testGen404.json()) as { errorCode: string }).errorCode, 'model_not_found');
+
+        simulateMode = 'gen_malformed_json';
+        const testMalformedGen = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+        );
+        assert.equal(
+          ((await testMalformedGen.json()) as { errorCode: string }).errorCode,
+          'provider_error',
+        );
+
+        simulateMode = 'gen_timeout';
+        const testTimeoutGen = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
+          { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+        );
+        assert.equal(((await testTimeoutGen.json()) as { errorCode: string }).errorCode, 'timeout');
+
         simulateMode = 'empty_generation';
         const testEmptyGen = await originalFetch(
           `${baseUrl}/api/v1/settings/ai-providers/gemini/test`,
@@ -1089,6 +1170,43 @@ describe('AI Provider Settings API, Key Rotation & Dynamic Chief AI Switching', 
           ((await testEmptyGen.json()) as { errorCode: string }).errorCode,
           'provider_error',
         );
+
+        // 7. Changing selected Gemini model in Settings immediately affects Chief AI without restart
+        simulateMode = 'ok';
+        await originalFetch(`${baseUrl}/api/v1/settings/ai-providers/active`, {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ provider: 'gemini' }),
+        });
+        const updateToPro = await originalFetch(
+          `${baseUrl}/api/v1/settings/ai-providers/gemini`,
+          {
+            method: 'PUT',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ model: 'models/gemini-2.5-pro' }),
+          },
+        );
+        assert.equal(updateToPro.status, 200);
+
+        const convRes = await originalFetch(`${baseUrl}/api/v1/chief-ai/conversations`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ title: 'Dynamic Model Switch' }),
+        });
+        const { conversation: conv } = (await convRes.json()) as {
+          conversation: ChiefAiConversationDetail;
+        };
+        const streamProRes = await originalFetch(
+          `${baseUrl}/api/v1/chief-ai/conversations/${conv.id}/messages/stream`,
+          {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ content: 'Verify new Gemini model immediately' }),
+          },
+        );
+        assert.equal(streamProRes.status, 200);
+        const streamProText = await streamProRes.text();
+        assert.ok(streamProText.includes('/models/gemini-2.5-pro:streamGenerateContent?alt=sse'));
       });
     } finally {
       globalThis.fetch = originalFetch;

@@ -30,8 +30,8 @@ Open **Settings → AI Providers** inside the OIS Next desktop workspace.
 1. **Google Gemini (`gemini`)**
    - **Live Model Discovery (`GET /api/v1/settings/ai-providers/gemini/models`):** Models are retrieved dynamically on the server from Google's official `GET /v1beta/models` endpoint (with `nextPageToken` pagination and `x-goog-api-key` header authentication—never via query parameters or browser-exposed keys).
    - **Compatibility Filtering & Validation:** Only models supporting `generateContent` (and compatible with SSE `:streamGenerateContent?alt=sse` text generation) can be selected and saved. Specialized non-text models (such as `embedContent`, `predict`, `bidiGenerateContent`, or TTS/image-generation models) are separated with clear incompatibility reasons.
-   - **Searchable Selector & Metadata:** Settings displays Google's exact model resource identifier (`models/gemini-...`), display name, description, supported methods, and input/output token limits, and flags retired or unavailable saved models cleanly.
-   - Default Base URL (advanced/optional): `https://generativelanguage.googleapis.com/v1beta`.
+   - **Searchable Selector & Metadata:** Settings displays Google's exact model resource identifier (`models/gemini-...`), display name, description, supported methods, and input/output token limits, and flags retired or unavailable saved models cleanly. If refreshing the model list fails, the previously selected model and prior model list remain intact alongside a localized error message.
+   - **Unsaved Edit Preservation & Base URL Normalization:** Default Base URL (advanced/optional) is `https://generativelanguage.googleapis.com/v1beta`. Trailing slashes, `/models` suffixes, or missing `/v1beta` paths are normalized safely on the server. Running **Test Connection** or switching the active provider preserves unsaved API key, Base URL, or model edits in the form.
    - Requires an API Key (stored encrypted in PostgreSQL or supplied via `AI_GEMINI_API_KEY` / `AI_API_KEY`).
 2. **Ollama (`ollama`)**
    - Default model: `llama3.1` (suggestions: `llama3.1`, `qwen2.5:14b`, `mistral`).
@@ -109,5 +109,7 @@ Common error codes surfaced in localized UI messages:
 - `rate_limited`: Request rate limit exceeded (`429`); wait briefly and retry.
 - `quota_exceeded`: API billing/quota limit exceeded (`429 RESOURCE_EXHAUSTED` quota).
 - `provider_unavailable`: Backend could not connect to the Base URL (verify host/port/network access, especially for Ollama).
+- `provider_error`: Provider returned an unexpected, malformed, or safety-blocked response.
 - `timeout`: Request exceeded bounded connection timeout.
+- `aborted`: Request or stream was cancelled by the user or client.
 - `configuration_error`: Selected active provider is disabled or missing required credentials.

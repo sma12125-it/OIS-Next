@@ -278,7 +278,7 @@ export function DiscoverySections({
   if (stage === 'overview') {
     return (
       <div className="space-y-4">
-        <Surface padding="md" className="space-y-4">
+        <Surface className="p-4 space-y-4">
           <div className="grid gap-4 sm:grid-cols-3">
             <label className="sm:col-span-2 block space-y-1.5">
               <span className="text-xs font-medium text-ois-text-secondary">
@@ -352,7 +352,7 @@ export function DiscoverySections({
   if (stage === 'problem') {
     return (
       <div className="space-y-4">
-        <Surface padding="md" className="space-y-4">
+        <Surface className="p-4 space-y-4">
           <label className="block space-y-1.5">
             <span className="text-xs font-medium text-ois-text-secondary">
               {t('discovery.field.problemStatement')}
@@ -399,7 +399,7 @@ export function DiscoverySections({
           </label>
         </Surface>
 
-        <Surface padding="md" className="space-y-3">
+        <Surface className="p-4 space-y-3">
           <h3 className="text-sm font-semibold text-ois-text">{t('discovery.outcomesHeading')}</h3>
 
           {draft.expectedOutcomes.length === 0 ? (
@@ -473,7 +473,7 @@ export function DiscoverySections({
 
   if (stage === 'stakeholders') {
     return (
-      <Surface padding="md" className="space-y-4">
+      <Surface className="p-4 space-y-4">
         <h3 className="text-sm font-semibold text-ois-text">
           {t('discovery.stakeholdersHeading')}
         </h3>
@@ -626,7 +626,7 @@ export function DiscoverySections({
   if (stage === 'metrics') {
     return (
       <div className="space-y-4">
-        <Surface padding="md" className="space-y-4">
+        <Surface className="p-4 space-y-4">
           <h3 className="text-sm font-semibold text-ois-text">{t('discovery.metricsHeading')}</h3>
 
           {goal.successMetrics.length === 0 ? (
@@ -746,7 +746,7 @@ export function DiscoverySections({
           )}
         </Surface>
 
-        <Surface padding="md" className="space-y-3">
+        <Surface className="p-4 space-y-3">
           <h3 className="text-sm font-semibold text-ois-text">{t('discovery.constraintsHeading')}</h3>
 
           {draft.constraints.length === 0 ? (
@@ -823,7 +823,7 @@ export function DiscoverySections({
   if (stage === 'risks') {
     return (
       <div className="space-y-4">
-        <Surface padding="md" className="space-y-4">
+        <Surface className="p-4 space-y-4">
           <h3 className="text-sm font-semibold text-ois-text">
             {t('discovery.assumptionsHeading')}
           </h3>
@@ -846,7 +846,7 @@ export function DiscoverySections({
                     <div className="flex flex-wrap items-center gap-2 text-[11px] text-ois-text-muted">
                       <span>{item.category}</span>
                       <span aria-hidden="true">·</span>
-                      <span className={item.validated ? 'text-ois-status-healthy font-medium' : 'text-ois-status-attention font-medium'}>
+                      <span className={item.validated ? 'text-ois-status-nominal font-medium' : 'text-ois-status-attention font-medium'}>
                         {item.validated
                           ? t('discovery.assumptionValidated')
                           : t('discovery.assumptionUnvalidated')}
@@ -933,7 +933,7 @@ export function DiscoverySections({
           )}
         </Surface>
 
-        <Surface padding="md" className="space-y-4">
+        <Surface className="p-4 space-y-4">
           <h3 className="text-sm font-semibold text-ois-text">{t('discovery.risksHeading')}</h3>
 
           {goal.risks.length === 0 ? (
@@ -1087,7 +1087,7 @@ export function DiscoverySections({
 
     return (
       <div className="space-y-4">
-        <Surface padding="md" className="space-y-4">
+        <Surface className="p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-ois-text">
@@ -1152,7 +1152,7 @@ export function DiscoverySections({
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-ois-text">{check.dimension}</span>
                       {check.passed ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-ois-status-healthy" aria-hidden="true" />
+                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-ois-status-nominal" aria-hidden="true" />
                       ) : (
                         <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-ois-status-critical" aria-hidden="true" />
                       )}
@@ -1249,7 +1249,7 @@ export function DiscoverySections({
         </Surface>
 
         {/* Business Goal Summary & Human Approval */}
-        <Surface padding="md" className="space-y-4">
+        <Surface className="p-4 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-semibold text-ois-text">
               {t('discovery.previewHeading')}
@@ -1296,7 +1296,7 @@ export function DiscoverySections({
           </div>
 
           {goal.status === 'validated' && goal.approvedAt ? (
-            <div className="rounded-md border border-ois-border bg-ois-surface-subtle p-3 text-xs font-medium text-ois-status-healthy">
+            <div className="rounded-md border border-ois-border bg-ois-surface-subtle p-3 text-xs font-medium text-ois-status-nominal">
               {t('discovery.approvedBanner', {
                 version: formatNumber(goal.version),
                 date: formatDateTime(goal.approvedAt),
@@ -1356,7 +1356,7 @@ export function DiscoverySections({
         </Surface>
 
         {/* M4 Consultation & Blueprint Handoff */}
-        <Surface padding="md" className="space-y-3">
+        <Surface className="p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-sm font-semibold text-ois-text">
@@ -1397,7 +1397,7 @@ export function DiscoverySections({
 
   // Versions Stage
   return (
-    <Surface padding="md" className="space-y-4">
+    <Surface className="p-4 space-y-4">
       <h3 className="text-sm font-semibold text-ois-text">{t('discovery.versionsHeading')}</h3>
 
       {project.versions.length === 0 ? (

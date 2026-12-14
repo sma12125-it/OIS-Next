@@ -40,6 +40,7 @@ export interface SettingsAppProps {
   initialAiSettings?: AiProvidersSettingsResponse | null;
   skipAiSettingsFetch?: boolean;
   initialGeminiModels?: DiscoverAiProviderModelsResponse | null;
+  initialGeminiDiscoveryError?: string | null;
   defaultGeminiPickerOpen?: boolean;
 }
 
@@ -143,6 +144,7 @@ export function SettingsApp({
   initialAiSettings = null,
   skipAiSettingsFetch = false,
   initialGeminiModels = null,
+  initialGeminiDiscoveryError = null,
   defaultGeminiPickerOpen = false,
 }: SettingsAppProps) {
   const { locale, dir, setLocale, t, formatNumber, formatDateTime, translateError } =
@@ -166,9 +168,13 @@ export function SettingsApp({
   } | null>(null);
 
   const [geminiDiscovery, setGeminiDiscovery] = useState<GeminiDiscoveryState>(() => ({
-    status: initialGeminiModels ? 'loaded' : 'idle',
+    status: initialGeminiDiscoveryError
+      ? 'error'
+      : initialGeminiModels
+        ? 'loaded'
+        : 'idle',
     data: initialGeminiModels,
-    error: null,
+    error: initialGeminiDiscoveryError,
   }));
   const [geminiSearch, setGeminiSearch] = useState<string>('');
   const [isGeminiPickerOpen, setIsGeminiPickerOpen] = useState<boolean>(defaultGeminiPickerOpen);
@@ -182,19 +188,32 @@ export function SettingsApp({
     return map;
   });
 
-  const syncFormsFromResponse = useCallback((res: AiProvidersSettingsResponse) => {
-    setForms((prev) => {
-      const next = { ...prev };
-      for (const summary of res.providers) {
-        const existingFeedback = prev[summary.provider]?.feedback ?? null;
-        next[summary.provider] = {
-          ...buildInitialFormState(summary),
-          feedback: existingFeedback,
-        };
+  const syncFormsFromResponse = useCallback(
+    (
+      res: AiProvidersSettingsResponse,
+      providersToSync: readonly ConfigurableAiProviderId[] | 'all' = 'all',
+    ) => {
+      if (providersToSync !== 'all' && providersToSync.length === 0) {
+        return;
       }
-      return next;
-    });
-  }, []);
+      const syncSet = providersToSync === 'all' ? null : new Set(providersToSync);
+      setForms((prev) => {
+        const next = { ...prev };
+        for (const summary of res.providers) {
+          if (syncSet && !syncSet.has(summary.provider)) {
+            continue;
+          }
+          const existingFeedback = prev[summary.provider]?.feedback ?? null;
+          next[summary.provider] = {
+            ...buildInitialFormState(summary),
+            feedback: existingFeedback,
+          };
+        }
+        return next;
+      });
+    },
+    [],
+  );
 
   const loadGeminiModels = useCallback(
     async (options?: { hasKeyOverride?: boolean; currentModelOverride?: string }) => {
@@ -244,25 +263,28 @@ export function SettingsApp({
     [aiSettings, aiSettingsClient, forms.gemini?.model, t, translateError],
   );
 
-  const loadAiSettings = useCallback(async () => {
-    setIsLoadingAi(true);
-    setAiLoadError(null);
-    try {
-      const next = await aiSettingsClient.fetchSettings();
-      setAiSettings(next);
-      syncFormsFromResponse(next);
-      return next;
-    } catch (error) {
-      if (error instanceof AiSettingsClientError) {
-        setAiLoadError(translateError(error.code, error.message));
-      } else {
-        setAiLoadError(t('errors.provider_unavailable'));
+  const loadAiSettings = useCallback(
+    async (syncFormProviders: readonly ConfigurableAiProviderId[] | 'all' = 'all') => {
+      setIsLoadingAi(true);
+      setAiLoadError(null);
+      try {
+        const next = await aiSettingsClient.fetchSettings();
+        setAiSettings(next);
+        syncFormsFromResponse(next, syncFormProviders);
+        return next;
+      } catch (error) {
+        if (error instanceof AiSettingsClientError) {
+          setAiLoadError(translateError(error.code, error.message));
+        } else {
+          setAiLoadError(t('errors.provider_unavailable'));
+        }
+        return null;
+      } finally {
+        setIsLoadingAi(false);
       }
-      return null;
-    } finally {
-      setIsLoadingAi(false);
-    }
-  }, [aiSettingsClient, syncFormsFromResponse, t, translateError]);
+    },
+    [aiSettingsClient, syncFormsFromResponse, t, translateError],
+  );
 
   useEffect(() => {
     if (skipAiSettingsFetch) {
@@ -338,7 +360,7 @@ export function SettingsApp({
     setGlobalAiFeedback(null);
     try {
       await aiSettingsClient.selectActiveProvider(provider);
-      await loadAiSettings();
+      await loadAiSettings([]);
       setGlobalAiFeedback({
         tone: 'nominal',
         message: t('settings.provider.activatedMsg', {
@@ -372,9 +394,15 @@ export function SettingsApp({
       return;
     }
 
+    const currentSummary = aiSettings?.providers.find((p) => p.provider === provider);
+    const hasPendingCredentialOrUrlChange =
+      form.apiKey.trim().length > 0 ||
+      form.baseUrl.trim() !== (currentSummary?.baseUrl ?? '');
+
     if (
       provider === 'gemini' &&
       !form.clearApiKey &&
+      !hasPendingCredentialOrUrlChange &&
       form.model.trim().length > 0 &&
       geminiDiscovery.status === 'loaded' &&
       geminiDiscovery.data
@@ -404,7 +432,7 @@ export function SettingsApp({
             ? { apiKey: form.apiKey.trim() }
             : {}),
       });
-      await loadAiSettings();
+      await loadAiSettings([provider]);
       updateForm(provider, {
         isSaving: false,
         apiKey: '',
@@ -457,6 +485,11 @@ export function SettingsApp({
       return;
     }
 
+    const currentSummary = aiSettings?.providers.find((p) => p.provider === provider);
+    const hasPendingCredentialOrUrlChange =
+      form.apiKey.trim().length > 0 ||
+      form.baseUrl.trim() !== (currentSummary?.baseUrl ?? '');
+
     if (provider === 'gemini') {
       if (!form.model.trim()) {
         updateForm(provider, {
@@ -467,7 +500,11 @@ export function SettingsApp({
         });
         return;
       }
-      if (geminiDiscovery.status === 'loaded' && geminiDiscovery.data) {
+      if (
+        !hasPendingCredentialOrUrlChange &&
+        geminiDiscovery.status === 'loaded' &&
+        geminiDiscovery.data
+      ) {
         const matched = findGeminiModelBySelection(geminiDiscovery.data.models, form.model);
         if (!matched || !matched.compatible) {
           updateForm(provider, {
@@ -490,7 +527,7 @@ export function SettingsApp({
         baseUrl: form.baseUrl.trim() || null,
       });
 
-      await loadAiSettings();
+      await loadAiSettings([]);
       if (result.success) {
         updateForm(provider, {
           isTesting: false,
@@ -533,7 +570,7 @@ export function SettingsApp({
 
     try {
       const cleared = await aiSettingsClient.deleteProviderConfig(provider);
-      await loadAiSettings();
+      await loadAiSettings([provider]);
       if (provider === 'gemini' && !cleared.summary.hasEnvApiKey) {
         setGeminiDiscovery({ status: 'idle', data: null, error: null });
         setIsGeminiPickerOpen(false);
@@ -566,7 +603,7 @@ export function SettingsApp({
     setGlobalAiFeedback(null);
     try {
       const res = await aiSettingsClient.rotateEncryptionKeys();
-      await loadAiSettings();
+      await loadAiSettings([]);
       setGlobalAiFeedback({
         tone: 'nominal',
         message: t('settings.rotateKeysDone', {

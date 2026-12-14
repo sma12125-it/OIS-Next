@@ -180,15 +180,27 @@ describe('Gemini live model discovery, path construction, error classification, 
       normalizeGeminiBaseUrl('https://generativelanguage.googleapis.com/v1beta/'),
       'https://generativelanguage.googleapis.com/v1beta',
     );
+    assert.equal(
+      normalizeGeminiBaseUrl('https://generativelanguage.googleapis.com/v1beta/models'),
+      'https://generativelanguage.googleapis.com/v1beta',
+    );
     assert.equal(buildGeminiModelPath('models/gemini-2.5-flash'), 'models/gemini-2.5-flash');
     assert.equal(buildGeminiModelPath('gemini-2.5-flash'), 'models/gemini-2.5-flash');
   });
 
-  test('listGeminiModels paginates Google API, sends header key only, and classifies compatible vs incompatible models', async () => {
+  test('listGeminiModels paginates Google API, handles empty lists, sends header key only, and classifies compatible vs incompatible models', async () => {
     await assert.rejects(
       () => listGeminiModels({ apiKey: '' }),
       (err: unknown) => err instanceof AiGatewayError && err.code === 'api_key_missing',
     );
+
+    const emptyResult = await listGeminiModels({
+      apiKey: 'AIzaTestEmptyListKey',
+      fetchImpl: async () => new Response(JSON.stringify({ models: [] }), { status: 200 }),
+    });
+    assert.equal(emptyResult.totalCount, 0);
+    assert.equal(emptyResult.compatibleCount, 0);
+    assert.deepEqual(emptyResult.models, []);
 
     const seenUrls: string[] = [];
     const seenKeys: string[] = [];
@@ -220,6 +232,11 @@ describe('Gemini live model discovery, path construction, error classification, 
                   supportedGenerationMethods: ['embedContent'],
                   inputTokenLimit: 2048,
                 },
+                {
+                  name: 'models/gemini-live-2.5-flash',
+                  displayName: 'Gemini Live',
+                  supportedGenerationMethods: ['bidiGenerateContent'],
+                },
               ],
               nextPageToken: 'page-2',
             }),
@@ -242,6 +259,11 @@ describe('Gemini live model discovery, path construction, error classification, 
                 displayName: 'Imagen 3',
                 supportedGenerationMethods: ['predict'],
               },
+              {
+                name: 'models/gemini-2.5-flash-preview-tts',
+                displayName: 'Gemini 2.5 Flash TTS',
+                supportedGenerationMethods: ['generateContent'],
+              },
             ],
           }),
           { status: 200 },
@@ -256,18 +278,23 @@ describe('Gemini live model discovery, path construction, error classification, 
       'https://generativelanguage.googleapis.com/v1beta/models?pageToken=page-2',
     );
     assert.deepEqual(seenKeys, ['AIzaTestDiscoveryKey123', 'AIzaTestDiscoveryKey123']);
-    assert.equal(result.totalCount, 4);
+    assert.equal(result.totalCount, 6);
     assert.equal(result.compatibleCount, 2);
     assert.equal(result.models.find((m) => m.id === 'models/gemini-2.5-flash')?.compatible, true);
     assert.equal(result.models.find((m) => m.id === 'models/gemini-2.5-pro')?.compatible, true);
     assert.equal(result.models.find((m) => m.id === 'models/text-embedding-004')?.compatible, false);
+    assert.equal(result.models.find((m) => m.id === 'models/gemini-live-2.5-flash')?.compatible, false);
     assert.equal(
       result.models.find((m) => m.id === 'models/imagen-3.0-generate-002')?.compatible,
       false,
     );
+    assert.equal(
+      result.models.find((m) => m.id === 'models/gemini-2.5-flash-preview-tts')?.compatible,
+      false,
+    );
   });
 
-  test('listGeminiModels classifies auth, permission, quota, rate limit, network, and malformed JSON errors cleanly', async () => {
+  test('listGeminiModels classifies auth, permission, quota, rate limit, network, timeout, and malformed Google responses cleanly', async () => {
     const cases: Array<{
       name: string;
       status: number;
@@ -283,6 +310,18 @@ describe('Gemini live model discovery, path construction, error classification, 
             message: 'API key not valid. Please pass a valid API key.',
             status: 'INVALID_ARGUMENT',
             details: [{ reason: 'API_KEY_INVALID' }],
+          },
+        }),
+        expectedCode: 'authentication_error',
+      },
+      {
+        name: '401 UNAUTHENTICATED',
+        status: 401,
+        body: JSON.stringify({
+          error: {
+            code: 401,
+            message: 'Request had invalid authentication credentials.',
+            status: 'UNAUTHENTICATED',
           },
         }),
         expectedCode: 'authentication_error',
@@ -355,20 +394,51 @@ describe('Gemini live model discovery, path construction, error classification, 
       () =>
         listGeminiModels({
           apiKey: 'AIzaSecretKey',
+          timeoutMs: 15,
+          fetchImpl: (_input, init) =>
+            new Promise<Response>((_resolve, reject) => {
+              init?.signal?.addEventListener(
+                'abort',
+                () => reject(init.signal?.reason ?? new DOMException('Timed out', 'TimeoutError')),
+                { once: true },
+              );
+            }),
+        }),
+      (err: unknown) => err instanceof AiGatewayError && err.code === 'timeout',
+    );
+
+    await assert.rejects(
+      () =>
+        listGeminiModels({
+          apiKey: 'AIzaSecretKey',
           fetchImpl: async () => new Response('<html>bad gateway</html>', { status: 200 }),
+        }),
+      (err: unknown) => err instanceof AiGatewayError && err.code === 'provider_error',
+    );
+
+    await assert.rejects(
+      () =>
+        listGeminiModels({
+          apiKey: 'AIzaSecretKey',
+          fetchImpl: async () => new Response(JSON.stringify({ unexpected: true }), { status: 200 }),
         }),
       (err: unknown) => err instanceof AiGatewayError && err.code === 'provider_error',
     );
   });
 
-  test('Gemini generate and stream handle models/ prefix URLs, safety blocks, empty chunks, and mid-stream errors', async () => {
+  test('Gemini generate and stream verify exact URL/payload, incremental chunks, safety blocks, multi-line/SSE errors, and AbortSignal cancellation', async () => {
     let requestedGenerateUrl = '';
     let requestedStreamUrl = '';
+    let capturedStreamBody: Record<string, unknown> | null = null;
+    let capturedStreamHeaders: Record<string, string> | null = null;
 
     const adapter = createGeminiRestAdapter({
       apiKey: 'AIzaStreamTestKey',
-      fetchImpl: async (input) => {
+      fetchImpl: async (input, init) => {
         const url = String(input);
+        assert.ok(!url.includes('AIzaStreamTestKey'));
+        const hdrs = (init?.headers ?? {}) as Record<string, string>;
+
         if (url.includes(':generateContent')) {
           requestedGenerateUrl = url;
           return new Response(
@@ -390,9 +460,12 @@ describe('Gemini live model discovery, path construction, error classification, 
         }
 
         requestedStreamUrl = url;
-        // Final chunk has no trailing newline to verify EOF buffer flushing
+        capturedStreamHeaders = hdrs;
+        capturedStreamBody = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        // Split SSE line across chunks + multi-line data event + EOF flush without trailing newline
         return makeSseResponse([
-          'data: {"candidates":[{"content":{"parts":[{"text":"Chunk A "}]}}]}\n\n',
+          'data: {"candidates":[{"content":{"parts":[{"te',
+          'xt":"Chunk A "}]}}]}\n\n',
           'data: {"candidates":[{"content":{"parts":[{"text":"Chunk B"}]},"finishReason":"STOP"}]}',
         ]);
       },
@@ -406,7 +479,18 @@ describe('Gemini live model discovery, path construction, error classification, 
     assert.equal(gen.content, 'Final answer');
 
     const streamed: string[] = [];
-    for await (const chunk of adapter.stream(makeRequest({ model: 'models/gemini-2.5-flash' }))) {
+    for await (const chunk of adapter.stream(
+      makeRequest({
+        model: 'models/gemini-2.5-flash',
+        temperature: 0.25,
+        maxTokens: 256,
+        messages: [
+          { role: 'user', content: 'Initial turn' },
+          { role: 'assistant', content: 'Prior answer' },
+          { role: 'user', content: 'Follow-up turn' },
+        ],
+      }),
+    )) {
       if (chunk.text) {
         streamed.push(chunk.text);
       }
@@ -415,9 +499,22 @@ describe('Gemini live model discovery, path construction, error classification, 
       requestedStreamUrl,
       'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse',
     );
+    assert.equal((capturedStreamHeaders as Record<string, string> | null)?.['x-goog-api-key'], 'AIzaStreamTestKey');
+    assert.deepEqual(capturedStreamBody, {
+      systemInstruction: { parts: [{ text: 'Strategic advisor' }] },
+      contents: [
+        { role: 'user', parts: [{ text: 'Initial turn' }] },
+        { role: 'model', parts: [{ text: 'Prior answer' }] },
+        { role: 'user', parts: [{ text: 'Follow-up turn' }] },
+      ],
+      generationConfig: {
+        temperature: 0.25,
+        maxOutputTokens: 256,
+      },
+    });
     assert.deepEqual(streamed, ['Chunk A ', 'Chunk B']);
 
-    // Safety-blocked generate
+    // Safety-blocked generate (promptFeedback + candidate finishReason SAFETY)
     const blockedAdapter = createGeminiRestAdapter({
       apiKey: 'AIzaKey',
       fetchImpl: async () =>
@@ -428,7 +525,26 @@ describe('Gemini live model discovery, path construction, error classification, 
       (err: unknown) => err instanceof AiGatewayError && err.code === 'provider_error',
     );
 
-    // 404 model_not_found & mid-stream JSON error
+    const candidateSafetyStream = createGeminiRestAdapter({
+      apiKey: 'AIzaKey',
+      fetchImpl: async () =>
+        makeSseResponse(['data: {"candidates":[{"finishReason":"SAFETY"}]}\n\n']),
+    });
+    await assert.rejects(
+      async () => {
+        for await (const _chunk of candidateSafetyStream.stream(
+          makeRequest({ model: 'models/gemini-2.5-flash' }),
+        )) {
+          // consume
+        }
+      },
+      (err: unknown) =>
+        err instanceof AiGatewayError &&
+        err.code === 'provider_error' &&
+        err.message.includes('SAFETY'),
+    );
+
+    // 404 model_not_found & mid-stream SSE JSON error & multi-line JSON error
     const notFoundAdapter = createGeminiRestAdapter({
       apiKey: 'AIzaKey',
       fetchImpl: async () =>
@@ -467,6 +583,30 @@ describe('Gemini live model discovery, path construction, error classification, 
       (err: unknown) => err instanceof AiGatewayError && err.code === 'quota_exceeded',
     );
 
+    const multiLineJsonErrAdapter = createGeminiRestAdapter({
+      apiKey: 'AIzaKey',
+      fetchImpl: async () =>
+        makeSseResponse([
+          '{\n',
+          '  "error": {\n',
+          '    "code": 403,\n',
+          '    "message": "Permission denied in multi-line body",\n',
+          '    "status": "PERMISSION_DENIED"\n',
+          '  }\n',
+          '}\n',
+        ]),
+    });
+    await assert.rejects(
+      async () => {
+        for await (const _chunk of multiLineJsonErrAdapter.stream(
+          makeRequest({ model: 'models/gemini-2.5-flash' }),
+        )) {
+          // consume
+        }
+      },
+      (err: unknown) => err instanceof AiGatewayError && err.code === 'permission_denied',
+    );
+
     // Empty stream without any text
     const emptyStreamAdapter = createGeminiRestAdapter({
       apiKey: 'AIzaKey',
@@ -483,5 +623,52 @@ describe('Gemini live model discovery, path construction, error classification, 
       },
       (err: unknown) => err instanceof AiGatewayError && err.code === 'provider_error',
     );
+
+    // Caller AbortSignal cancellation during stream via AiGateway
+    const cancelController = new AbortController();
+    const encoder = new TextEncoder();
+    const slowCancelAdapter = createGeminiRestAdapter({
+      apiKey: 'AIzaKey',
+      fetchImpl: async (_input, init) => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode('data: {"candidates":[{"content":{"parts":[{"text":"First "}]}}]}\n\n'),
+            );
+            init?.signal?.addEventListener(
+              'abort',
+              () => {
+                controller.error(
+                  init.signal?.reason ?? new DOMException('Aborted', 'AbortError'),
+                );
+              },
+              { once: true },
+            );
+          },
+        });
+        return new Response(stream, { status: 200 });
+      },
+    });
+    const cancelGateway = createAiGateway({
+      env: parseApiEnv({ AI_PROVIDER: 'gemini', AI_TIMEOUT_MS: '5000' }),
+      adapters: { gemini: slowCancelAdapter },
+    });
+    const receivedBeforeCancel: string[] = [];
+    await assert.rejects(
+      async () => {
+        for await (const ev of cancelGateway.stream({
+          model: 'models/gemini-2.5-flash',
+          messages: [{ role: 'user', content: 'Stream and cancel' }],
+          signal: cancelController.signal,
+        })) {
+          if (ev.type === 'delta') {
+            receivedBeforeCancel.push(ev.text);
+            cancelController.abort();
+          }
+        }
+      },
+      (err: unknown) => err instanceof AiGatewayError && err.code === 'aborted',
+    );
+    assert.deepEqual(receivedBeforeCancel, ['First ']);
   });
 });

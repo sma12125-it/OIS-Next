@@ -30,12 +30,13 @@ enum ChiefAiMessageStatus {
 }
 
 model ChiefAiConversation {
-  id          String           @id @default(cuid())
-  title       String
-  contextJson Json?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  messages    ChiefAiMessage[]
+  id               String            @id @default(cuid())
+  title            String
+  contextJson      Json?
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+  messages         ChiefAiMessage[]
+  discoveryProject DiscoveryProject?
 
   @@index([updatedAt(sort: Desc)])
 }
@@ -78,5 +79,176 @@ model SystemSetting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+model DiscoveryProject {
+  id             String                      @id @default(cuid())
+  title          String
+  summary        String                      @default("")
+  status         String                      @default("active")
+  conversationId String?                     @unique
+  conversation   ChiefAiConversation?        @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  businessGoal   DiscoveryBusinessGoal?
+  validations    DiscoveryValidationReport[]
+  suggestions    DiscoveryAiSuggestion[]
+  versions       DiscoveryGoalVersion[]
+  archivedAt     DateTime?
+  createdAt      DateTime                    @default(now())
+  updatedAt      DateTime                    @updatedAt
+
+  @@index([status, updatedAt(sort: Desc)])
+}
+
+model DiscoveryBusinessGoal {
+  id                   String                      @id @default(cuid())
+  projectId            String                      @unique
+  project              DiscoveryProject            @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  version              Int                         @default(1)
+  status               String                      @default("draft")
+  priority             String                      @default("medium")
+  title                String                      @default("")
+  businessContext      String                      @default("")
+  problemStatement     String                      @default("")
+  currentState         String                      @default("")
+  desiredFutureState   String                      @default("")
+  businessValue        String                      @default("")
+  expectedOutcomesJson Json                        @default("[]")
+  constraintsJson      Json                        @default("[]")
+  approvedAt           DateTime?
+  approvedBy           String?
+  approvalNotes        String?
+  stakeholders         DiscoveryStakeholder[]
+  successMetrics       DiscoverySuccessMetric[]
+  assumptions          DiscoveryAssumption[]
+  risks                DiscoveryRisk[]
+  validations          DiscoveryValidationReport[]
+  versions             DiscoveryGoalVersion[]
+  createdAt            DateTime                    @default(now())
+  updatedAt            DateTime                    @updatedAt
+}
+
+model DiscoveryStakeholder {
+  id             String                @id @default(cuid())
+  goalId         String
+  goal           DiscoveryBusinessGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  name           String
+  role           String
+  influenceLevel String                @default("medium")
+  interestLevel  String                @default("medium")
+  needs          String                @default("")
+  concerns       String                @default("")
+  origin         String                @default("user")
+  certainty      String                @default("confirmed_fact")
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([goalId])
+}
+
+model DiscoverySuccessMetric {
+  id                String                @id @default(cuid())
+  goalId            String
+  goal              DiscoveryBusinessGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  name              String
+  baseline          String                @default("")
+  target            String                @default("")
+  unit              String                @default("")
+  timeframe         String                @default("")
+  measurementMethod String                @default("")
+  origin            String                @default("user")
+  certainty         String                @default("confirmed_fact")
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+
+  @@index([goalId])
+}
+
+model DiscoveryAssumption {
+  id            String                @id @default(cuid())
+  goalId        String
+  goal          DiscoveryBusinessGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  statement     String
+  category      String                @default("operational")
+  impactIfWrong String                @default("")
+  validated     Boolean               @default(false)
+  origin        String                @default("user")
+  certainty     String                @default("assumption")
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  @@index([goalId])
+}
+
+model DiscoveryRisk {
+  id              String                @id @default(cuid())
+  goalId          String
+  goal            DiscoveryBusinessGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  kind            String                @default("risk")
+  title           String
+  description     String                @default("")
+  severity        String                @default("medium")
+  likelihood      String                @default("medium")
+  mitigation      String                @default("")
+  dependencyOwner String                @default("")
+  origin          String                @default("user")
+  certainty       String                @default("confirmed_fact")
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@index([goalId])
+}
+
+model DiscoveryGoalVersion {
+  id            String                @id @default(cuid())
+  projectId     String
+  project       DiscoveryProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  goalId        String
+  goal          DiscoveryBusinessGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  version       Int
+  status        String
+  changeSummary String                @default("")
+  snapshotJson  Json
+  approvedAt    DateTime?
+  createdAt     DateTime              @default(now())
+
+  @@unique([projectId, version])
+  @@index([projectId, version(sort: Desc)])
+}
+
+model DiscoveryValidationReport {
+  id              String                @id @default(cuid())
+  projectId       String
+  project         DiscoveryProject      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  goalId          String
+  goal            DiscoveryBusinessGoal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+  goalVersion     Int
+  status          String
+  aiAssisted      Boolean               @default(false)
+  provider        String?
+  model           String?
+  checksJson      Json
+  missingJson     Json
+  conflictsJson   Json
+  suggestionsJson Json
+  questionsJson   Json
+  createdAt       DateTime              @default(now())
+
+  @@index([projectId, createdAt(sort: Desc)])
+}
+
+model DiscoveryAiSuggestion {
+  id           String           @id @default(cuid())
+  projectId    String
+  project      DiscoveryProject @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  targetType   String
+  fieldKey     String?
+  summary      String
+  rationale    String           @default("")
+  proposedJson Json
+  status       String           @default("pending")
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@index([projectId, status, createdAt(sort: Desc)])
 }
 

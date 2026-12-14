@@ -742,6 +742,8 @@ Scope:
 - Interview state management.
 - Goal review and confirmation.
 
+Implementation boundary: Delivered as the `discovery` backend domain module (`apps/api/src/discovery/`) and Desktop application (`apps/web/src/apps/discovery/`), reusing `AiGateway` and `ChiefAiService`, persisting relational Business Goals and immutable `DiscoveryGoalVersion` snapshots in PostgreSQL, enforcing server-side 9-dimension validation before human approval, and exposing the typed `M4DiscoveryHandoff` contract (`GET /api/v1/discovery/projects/:projectId/handoff`) for M4 consumption.
+
 ## M4 — Consultation and Organization Blueprint
 
 Goal: Transform approved business intent into a professional organization design.
