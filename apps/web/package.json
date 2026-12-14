@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --port=3002 --host=0.0.0.0",
     "build": "vite build",
+    "build:pages": "vite build --mode github-pages",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/desktop/*.test.ts src/apps/chief-ai/*.test.ts src/apps/discovery/*.test.ts src/i18n/*.test.ts src/apps/settings/*.test.ts"
+    "test": "tsx --test src/desktop/*.test.ts src/apps/chief-ai/*.test.ts src/apps/discovery/*.test.ts src/i18n/*.test.ts src/apps/settings/*.test.ts src/lib/*.test.ts"
   }
 }

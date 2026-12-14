@@ -4,6 +4,7 @@ import {
   type LivenessResponse,
   type ReadinessResponse,
 } from '@ois/contracts';
+import { resolveApiUrl } from './apiConfig.ts';
 
 export interface HealthSnapshot {
   liveness: LivenessResponse;
@@ -32,10 +33,10 @@ async function fetchJsonEndpoint(url: string): Promise<{ status: number; body: u
   return { status: response.status, body };
 }
 
-export async function fetchRuntimeHealth(): Promise<HealthSnapshot> {
+export async function fetchRuntimeHealth(apiBaseUrl?: string): Promise<HealthSnapshot> {
   const [liveResult, readyResult] = await Promise.all([
-    fetchJsonEndpoint('/api/v1/health/live'),
-    fetchJsonEndpoint('/api/v1/health/ready'),
+    fetchJsonEndpoint(resolveApiUrl('/api/v1/health/live', apiBaseUrl)),
+    fetchJsonEndpoint(resolveApiUrl('/api/v1/health/ready', apiBaseUrl)),
   ]);
 
   const parsedLive = LivenessResponseSchema.safeParse(liveResult.body);

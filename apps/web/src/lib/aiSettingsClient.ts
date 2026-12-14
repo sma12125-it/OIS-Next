@@ -19,6 +19,7 @@ import {
   type TestAiProviderRequest,
   type TestAiProviderResponse,
 } from '@ois/contracts';
+import { resolveApiUrl } from './apiConfig.ts';
 
 const BASE_PATH = '/api/v1/settings/ai-providers';
 
@@ -107,7 +108,9 @@ async function requestJson<T>(
   return parser.parse(json);
 }
 
-export function createAiSettingsClient(basePath: string = BASE_PATH): AiSettingsClient {
+export function createAiSettingsClient(
+  basePath: string = resolveApiUrl(BASE_PATH),
+): AiSettingsClient {
   return {
     async fetchSettings(): Promise<AiProvidersSettingsResponse> {
       return requestJson(basePath, { method: 'GET' }, AiProvidersSettingsResponseSchema);

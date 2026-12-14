@@ -29,6 +29,7 @@ import {
   type UpdateSuccessMetricRequest,
   type ValidateDiscoveryGoalRequest,
 } from '@ois/contracts';
+import { resolveApiUrl } from './apiConfig.ts';
 import { createSseEventParser } from './chiefAiClient.ts';
 
 export class DiscoveryClientError extends Error {
@@ -192,7 +193,9 @@ async function requestJson<T>(
   return parse(body);
 }
 
-export function createDiscoveryHttpClient(basePath = '/api/v1/discovery'): DiscoveryClient {
+export function createDiscoveryHttpClient(
+  basePath = resolveApiUrl('/api/v1/discovery'),
+): DiscoveryClient {
   const projectPath = (projectId: string) =>
     `${basePath}/projects/${encodeURIComponent(projectId)}`;
 

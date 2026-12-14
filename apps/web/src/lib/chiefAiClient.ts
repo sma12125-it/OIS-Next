@@ -12,6 +12,7 @@ import {
   type ChiefAiSseEvent,
   type ChiefAiStatusResponse,
 } from '@ois/contracts';
+import { resolveApiUrl } from './apiConfig.ts';
 
 export class ChiefAiClientError extends Error {
   readonly code: string;
@@ -210,7 +211,9 @@ async function consumeSsePost(
   }
 }
 
-export function createChiefAiHttpClient(basePath = '/api/v1/chief-ai'): ChiefAiClient {
+export function createChiefAiHttpClient(
+  basePath = resolveApiUrl('/api/v1/chief-ai'),
+): ChiefAiClient {
   return {
     fetchStatus() {
       return requestJson(`${basePath}/status`, { method: 'GET' }, (body) =>
